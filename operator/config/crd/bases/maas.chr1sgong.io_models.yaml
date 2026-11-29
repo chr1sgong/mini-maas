@@ -50,11 +50,12 @@ spec:
             description: spec defines the desired state of Model
             properties:
               artifactURI:
-                pattern: ^hf://.+
+                pattern: ^(hf|mock)://.+
                 type: string
               engine:
                 enum:
                 - vllm
+                - mock
                 type: string
               engineConfig:
                 properties:

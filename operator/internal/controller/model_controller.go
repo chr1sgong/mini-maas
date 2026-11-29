@@ -42,6 +42,7 @@ const (
 	resourceGPU       corev1.ResourceName = "nvidia.com/gpu"
 	vllmCacheHostPath string              = "/data/mini-maas/vllm-cache"
 	appLabelKey       string              = "app"
+	httpPortName      string              = "http"
 )
 
 // ModelReconciler reconciles a Model object
@@ -113,9 +114,9 @@ func (r *ModelReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl
 		}
 		svc.Spec.Ports = []corev1.ServicePort{
 			{
-				Name:       "http",
+				Name:       httpPortName,
 				Port:       8000,
-				TargetPort: intstr.FromString("http"),
+				TargetPort: intstr.FromString(httpPortName),
 			},
 		}
 		return controllerutil.SetControllerReference(model, &svc, r.Scheme)
@@ -133,19 +134,7 @@ func (r *ModelReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl
 		return ctrl.Result{}, err
 	}
 
-	var endpoints []string
-	for _, pod := range podList.Items {
-		if pod.Status.Phase != corev1.PodRunning {
-			continue
-		}
-		for _, condition := range pod.Status.Conditions {
-			if condition.Type == corev1.PodReady && condition.Status == corev1.ConditionTrue {
-				endpoints = append(endpoints, pod.Status.PodIP+":8000")
-				break
-			}
-		}
-	}
-	slices.Sort(endpoints)
+	endpoints := collectReadyEndpoints(podList.Items)
 
 	// 6. phase/endpoints 变了才执行Status().Update
 	if model.Status.Phase == phase && slices.Equal(model.Status.Endpoints, endpoints) {
@@ -158,6 +147,23 @@ func (r *ModelReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl
 	}
 
 	return ctrl.Result{}, nil
+}
+
+func collectReadyEndpoints(pods []corev1.Pod) []string {
+	var endpoints []string
+	for _, pod := range pods {
+		if pod.DeletionTimestamp != nil || pod.Status.Phase != corev1.PodRunning || pod.Status.PodIP == "" {
+			continue
+		}
+		for _, condition := range pod.Status.Conditions {
+			if condition.Type == corev1.PodReady && condition.Status == corev1.ConditionTrue {
+				endpoints = append(endpoints, pod.Status.PodIP+":8000")
+				break
+			}
+		}
+	}
+	slices.Sort(endpoints)
+	return endpoints
 }
 
 func derivePhase(deployment *appsv1.Deployment) string {
@@ -222,6 +228,139 @@ func parseServiceName(model *maasv1alpha1.Model) string {
 func buildDeployment(model *maasv1alpha1.Model) *appsv1.Deployment {
 	labels := childLabels(model)
 	replicas := int32(*model.Spec.Serving.Replicas)
+
+	strategy := appsv1.DeploymentStrategy{
+		Type: appsv1.RecreateDeploymentStrategyType,
+	}
+	var container corev1.Container
+	var volumes []corev1.Volume
+
+	switch model.Spec.Engine {
+	case "mock":
+		strategy = appsv1.DeploymentStrategy{
+			Type: appsv1.RollingUpdateDeploymentStrategyType,
+		}
+		container = corev1.Container{
+			Name:            "mock",
+			Image:           model.Spec.Image,
+			ImagePullPolicy: corev1.PullIfNotPresent,
+			Args: []string{
+				"--served-model-name=" + model.Name,
+				"--max-num-seqs=" + strconv.Itoa(model.Spec.EngineConfig.MaxNumSeqs),
+			},
+			Ports: []corev1.ContainerPort{
+				{
+					Name:          httpPortName,
+					ContainerPort: 8000,
+				},
+			},
+			Resources: corev1.ResourceRequirements{
+				Requests: corev1.ResourceList{
+					corev1.ResourceCPU:    resource.MustParse("50m"),
+					corev1.ResourceMemory: resource.MustParse("64Mi"),
+				},
+				Limits: corev1.ResourceList{
+					corev1.ResourceCPU:    resource.MustParse("200m"),
+					corev1.ResourceMemory: resource.MustParse("128Mi"),
+				},
+			},
+			ReadinessProbe: &corev1.Probe{
+				ProbeHandler: corev1.ProbeHandler{
+					HTTPGet: &corev1.HTTPGetAction{
+						Path: "/health",
+						Port: intstr.FromString(httpPortName),
+					},
+				},
+				InitialDelaySeconds: 1,
+				PeriodSeconds:       1,
+				FailureThreshold:    30,
+			},
+		}
+	default:
+		container = corev1.Container{
+			Name:            model.Spec.Engine, // vllm
+			Image:           model.Spec.Image,
+			ImagePullPolicy: corev1.PullIfNotPresent,
+			Args:            buildArgs(model),
+			Env: []corev1.EnvVar{
+				{
+					Name:  "HF_ENDPOINT", // 国内镜像加速
+					Value: "https://hf-mirror.com",
+				},
+			},
+			Ports: []corev1.ContainerPort{
+				{
+					Name:          httpPortName,
+					ContainerPort: 8000,
+				},
+			},
+			Resources: corev1.ResourceRequirements{
+				Requests: corev1.ResourceList{
+					corev1.ResourceCPU:    resource.MustParse("4"),
+					corev1.ResourceMemory: resource.MustParse("16Gi"),
+				},
+				Limits: corev1.ResourceList{
+					corev1.ResourceMemory: resource.MustParse("32Gi"),
+					resourceGPU:           resource.MustParse("1"),
+				},
+			},
+			ReadinessProbe: &corev1.Probe{
+				ProbeHandler: corev1.ProbeHandler{
+					HTTPGet: &corev1.HTTPGetAction{
+						Path: "/health",
+						Port: intstr.FromString(httpPortName),
+					},
+				},
+				InitialDelaySeconds: 5,
+				PeriodSeconds:       2,
+				FailureThreshold:    90,
+			},
+			VolumeMounts: []corev1.VolumeMount{
+				{
+					Name:      "vllm-cache",
+					MountPath: "/root/.cache/vllm",
+				},
+				{
+					Name:      "hf-cache",
+					MountPath: "/root/.cache/huggingface",
+				},
+				{
+					Name:      "shm",
+					MountPath: "/dev/shm",
+				},
+			},
+		}
+		volumes = []corev1.Volume{
+			{
+				Name: "vllm-cache",
+				VolumeSource: corev1.VolumeSource{
+					HostPath: &corev1.HostPathVolumeSource{
+						Path: vllmCacheHostPath,
+						Type: ptr.To(corev1.HostPathDirectoryOrCreate),
+					},
+				},
+			},
+			{
+				Name: "hf-cache",
+				VolumeSource: corev1.VolumeSource{
+					HostPath: &corev1.HostPathVolumeSource{
+						Path: "/data/mini-maas/hf-cache",
+						Type: ptr.To(corev1.HostPathDirectoryOrCreate),
+					},
+				},
+			},
+			{
+				Name: "shm",
+				VolumeSource: corev1.VolumeSource{
+					EmptyDir: &corev1.EmptyDirVolumeSource{
+						Medium:    corev1.StorageMediumMemory,
+						SizeLimit: new(resource.MustParse("8Gi")),
+					},
+				},
+			},
+		}
+	}
+
 	return &appsv1.Deployment{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      parseDeploymentName(model),
@@ -229,9 +368,7 @@ func buildDeployment(model *maasv1alpha1.Model) *appsv1.Deployment {
 			Labels:    labels,
 		},
 		Spec: appsv1.DeploymentSpec{
-			Strategy: appsv1.DeploymentStrategy{
-				Type: appsv1.RecreateDeploymentStrategyType,
-			},
+			Strategy: strategy,
 			Replicas: &replicas,
 			Selector: &metav1.LabelSelector{
 				MatchLabels: map[string]string{
@@ -248,90 +385,8 @@ func buildDeployment(model *maasv1alpha1.Model) *appsv1.Deployment {
 					},
 				},
 				Spec: corev1.PodSpec{
-					Containers: []corev1.Container{
-						{
-							Name:            model.Spec.Engine, // 目前只有vllm
-							Image:           model.Spec.Image,
-							ImagePullPolicy: corev1.PullIfNotPresent,
-							Args:            buildArgs(model),
-							Env: []corev1.EnvVar{
-								{
-									Name:  "HF_ENDPOINT", // 国内镜像加速
-									Value: "https://hf-mirror.com",
-								},
-							},
-							Ports: []corev1.ContainerPort{
-								{
-									Name:          "http",
-									ContainerPort: 8000,
-								},
-							},
-							Resources: corev1.ResourceRequirements{
-								Requests: corev1.ResourceList{
-									corev1.ResourceCPU:    resource.MustParse("4"),
-									corev1.ResourceMemory: resource.MustParse("16Gi"),
-								},
-								Limits: corev1.ResourceList{
-									corev1.ResourceMemory: resource.MustParse("32Gi"),
-									resourceGPU:           resource.MustParse("1"),
-								},
-							},
-							ReadinessProbe: &corev1.Probe{
-								ProbeHandler: corev1.ProbeHandler{
-									HTTPGet: &corev1.HTTPGetAction{
-										Path: "/health",
-										Port: intstr.FromString("http"),
-									},
-								},
-								InitialDelaySeconds: 5,
-								PeriodSeconds:       2,
-								FailureThreshold:    90,
-							},
-							VolumeMounts: []corev1.VolumeMount{
-								{
-									Name:      "vllm-cache",
-									MountPath: "/root/.cache/vllm",
-								},
-								{
-									Name:      "hf-cache",
-									MountPath: "/root/.cache/huggingface",
-								},
-								{
-									Name:      "shm",
-									MountPath: "/dev/shm",
-								},
-							},
-						},
-					},
-					Volumes: []corev1.Volume{
-						{
-							Name: "vllm-cache",
-							VolumeSource: corev1.VolumeSource{
-								HostPath: &corev1.HostPathVolumeSource{
-									Path: vllmCacheHostPath,
-									Type: ptr.To(corev1.HostPathDirectoryOrCreate),
-								},
-							},
-						},
-						{
-							Name: "hf-cache",
-							VolumeSource: corev1.VolumeSource{
-								HostPath: &corev1.HostPathVolumeSource{
-									Path: "/data/mini-maas/hf-cache",
-									Type: ptr.To(corev1.HostPathDirectoryOrCreate),
-								},
-							},
-						},
-						{
-							Name: "shm",
-							VolumeSource: corev1.VolumeSource{
-								EmptyDir: &corev1.EmptyDirVolumeSource{
-									Medium:    corev1.StorageMediumMemory,
-									SizeLimit: new(resource.MustParse("8Gi")),
-								},
-							},
-						},
-					},
+					Containers: []corev1.Container{container},
+					Volumes:    volumes,
 				},
 			},
 		},
