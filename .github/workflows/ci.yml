@@ -1,0 +1,110 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gateway-test:
+    name: Gateway Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: gateway/go.mod
+          cache-dependency-path: gateway/go.sum
+      - name: Vet and test gateway
+        working-directory: gateway
+        run: |
+          go vet ./...
+          go test -race -cover ./...
+
+  fake-vllm-test:
+    name: Fake vLLM Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: tools/fake-vllm/go.mod
+      - name: Vet and test fake-vllm
+        working-directory: tools/fake-vllm
+        run: |
+          go vet ./...
+          go test -race -cover ./...
+
+  operator-test:
+    name: Operator Unit & Envtest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: operator/go.mod
+          cache-dependency-path: operator/go.sum
+      - name: Verify generated manifests and synced CRD have no drift
+        run: |
+          make sync-crd
+          git diff --exit-code operator/config/ operator/api/ deploy/base/operator/crd.yaml
+      - name: Run operator envtest & autoscaler unit tests
+        working-directory: operator
+        run: make test
+      - name: Run operator lint
+        working-directory: operator
+        run: make lint
+
+  python-check:
+    name: Python Lint & Smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Sync dependencies and lint
+        run: |
+          uv sync --group dev
+          .venv/bin/ruff check tests/ bench/ scripts/
+          .venv/bin/python bench/bench.py --help >/dev/null
+
+  e2e-kind:
+    name: Full Stack E2E (Kind + Mock Engine)
+    runs-on: ubuntu-latest
+    needs: [gateway-test, fake-vllm-test, operator-test, python-check]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Sync Python dev environment
+        run: uv sync --group dev
+
+      - name: Create Kind cluster
+        uses: helm/kind-action@v1
+        with:
+          cluster_name: mini-maas-e2e
+          wait: 120s
+
+      - name: Build local images (no registry push) and load into Kind
+        run: |
+          make images
+          make kind-load KIND_CLUSTER=mini-maas-e2e
+
+      - name: Deploy dev-mock overlay
+        run: |
+          kubectl apply -f deploy/base/operator/crd.yaml
+          kubectl wait --for=condition=Established crd/models.maas.chr1sgong.io --timeout=30s
+          kubectl apply -k deploy/overlays/dev-mock
+
+      - name: Run full E2E suite (pytest + prefix_affinity + scaling)
+        run: bash ./scripts/run-e2e.sh
+
+      - name: Dump cluster diagnostics on failure
+        if: failure()
+        run: |
+          kubectl get all,models -A -o wide || true
+          kubectl -n mini-maas describe models || true
+          kubectl -n mini-maas logs deploy/maas-operator --tail=100 || true
+          kubectl -n mini-maas logs deploy/gateway --tail=100 || true
