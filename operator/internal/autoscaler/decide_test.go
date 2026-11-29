@@ -13,6 +13,11 @@ import (
 	"k8s.io/client-go/dynamic/fake"
 )
 
+const (
+	reasonBusy      = "busy"
+	reasonIdleStart = "idle window starts"
+)
+
 var testCfg = Config{
 	Min: 1, Max: 2,
 	UpThreshold: 4, UpSamples: 2,
@@ -60,7 +65,7 @@ func runScenario(t *testing.T, cfg Config, ticks []tick) {
 // 单样本超限不动手。
 func TestSingleBreachDoesNotAct(t *testing.T) {
 	runScenario(t, testCfg, []tick{
-		{at: 0, sig: overload(), current: 1, actual: 1, wantAct: false, wantReasonIn: "busy"},
+		{at: 0, sig: overload(), current: 1, actual: 1, wantAct: false, wantReasonIn: reasonBusy},
 	})
 }
 
@@ -77,7 +82,7 @@ func TestBreachChainBrokenByGoodSample(t *testing.T) {
 	runScenario(t, testCfg, []tick{
 		{at: 0, sig: overload(), current: 1, actual: 1, wantAct: false},
 		{at: 5 * time.Second, sig: idle(), current: 1, actual: 1, wantAct: false},
-		{at: 10 * time.Second, sig: overload(), current: 1, actual: 1, wantAct: false, wantReasonIn: "busy"},
+		{at: 10 * time.Second, sig: overload(), current: 1, actual: 1, wantAct: false, wantReasonIn: reasonBusy},
 	})
 }
 
@@ -100,9 +105,9 @@ func TestInFlightScaleUpNotPiledOn(t *testing.T) {
 // 静默满窗口 → 2->1；窗口未满不动（场景 B 的两侧都要证）。
 func TestIdleFullWindowScalesDown(t *testing.T) {
 	runScenario(t, testCfg, []tick{
-		{at: 0, sig: idle(), current: 2, actual: 2, wantAct: false, wantReasonIn: "idle window starts"},
+		{at: 0, sig: idle(), current: 2, actual: 2, wantAct: false, wantReasonIn: reasonIdleStart},
 		{at: 4 * time.Minute, sig: idle(), current: 2, actual: 2, wantAct: false, wantReasonIn: "down_window"},
-		{at: 5 * time.Minute, sig: idle(), current: 2, actual: 2, wantAct: true, wantTarget: 1, wantReasonIn: "idle"},
+		{at: 5 * time.Minute, sig: idle(), current: 2, actual: 2, wantAct: true, wantTarget: 1, wantReasonIn: "idle for 5m0s >= down_window 5m0s"},
 	})
 }
 
@@ -110,8 +115,8 @@ func TestIdleFullWindowScalesDown(t *testing.T) {
 func TestIdleWindowResetByTraffic(t *testing.T) {
 	runScenario(t, testCfg, []tick{
 		{at: 0, sig: idle(), current: 2, actual: 2, wantAct: false},
-		{at: 4 * time.Minute, sig: Signal{WaitingAvg: 0, Running: 3, HasData: true}, current: 2, actual: 2, wantAct: false, wantReasonIn: "busy"},
-		{at: 5 * time.Minute, sig: idle(), current: 2, actual: 2, wantAct: false, wantReasonIn: "idle window starts"},
+		{at: 4 * time.Minute, sig: Signal{WaitingAvg: 0, Running: 3, HasData: true}, current: 2, actual: 2, wantAct: false, wantReasonIn: reasonBusy},
+		{at: 5 * time.Minute, sig: idle(), current: 2, actual: 2, wantAct: false, wantReasonIn: reasonIdleStart},
 		{at: 10 * time.Minute, sig: idle(), current: 2, actual: 2, wantAct: true, wantTarget: 1},
 	})
 }
@@ -119,7 +124,7 @@ func TestIdleWindowResetByTraffic(t *testing.T) {
 // 兜底running收尾长请求：waiting=0 且 running<=IdleRunning 仍算空闲。
 func TestIdleToleratesStraggler(t *testing.T) {
 	runScenario(t, testCfg, []tick{
-		{at: 0, sig: Signal{WaitingAvg: 0, Running: 0.8, HasData: true}, current: 2, actual: 2, wantAct: false, wantReasonIn: "idle window starts"},
+		{at: 0, sig: Signal{WaitingAvg: 0, Running: 0.8, HasData: true}, current: 2, actual: 2, wantAct: false, wantReasonIn: reasonIdleStart},
 	})
 }
 
@@ -139,7 +144,7 @@ func TestUpCooldownBlocksScaleDown(t *testing.T) {
 	runScenario(t, cfg, []tick{
 		{at: 0, sig: overload(), current: 1, actual: 1, wantAct: false},
 		{at: 5 * time.Second, sig: overload(), current: 1, actual: 1, wantAct: true, wantTarget: 2},
-		{at: 10 * time.Second, sig: idle(), current: 2, actual: 2, wantAct: false, wantReasonIn: "idle window starts"},
+		{at: 10 * time.Second, sig: idle(), current: 2, actual: 2, wantAct: false, wantReasonIn: reasonIdleStart},
 		{at: 3 * time.Minute, sig: idle(), current: 2, actual: 2, wantAct: false, wantReasonIn: "up_cooldown"},
 		{at: 6 * time.Minute, sig: idle(), current: 2, actual: 2, wantAct: true, wantTarget: 1},
 	})
@@ -150,7 +155,7 @@ func TestNoDataHoldsAndResetsChain(t *testing.T) {
 	runScenario(t, testCfg, []tick{
 		{at: 0, sig: overload(), current: 1, actual: 1, wantAct: false},
 		{at: 5 * time.Second, sig: noData(), current: 1, actual: 1, wantAct: false, wantReasonIn: "no metrics data"},
-		{at: 10 * time.Second, sig: overload(), current: 1, actual: 1, wantAct: false, wantReasonIn: "busy"},
+		{at: 10 * time.Second, sig: overload(), current: 1, actual: 1, wantAct: false, wantReasonIn: reasonBusy},
 		{at: 15 * time.Second, sig: overload(), current: 1, actual: 1, wantAct: true, wantTarget: 2},
 	})
 }

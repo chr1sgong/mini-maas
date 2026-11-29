@@ -1,0 +1,31 @@
+apiVersion: maas.chr1sgong.io/v1alpha1
+kind: Model
+metadata:
+  name: qwen2-5-7b
+  namespace: mini-maas
+spec:
+  artifactURI: mock://Qwen/Qwen2.5-7B-Instruct-AWQ
+  engine: mock
+  image: mini-maas/fake-vllm:local
+  engineConfig:
+    maxModelLen: 8192
+    maxNumSeqs: 64
+    enablePrefixCaching: true
+  serving:
+    replicas: 1
+---
+apiVersion: maas.chr1sgong.io/v1alpha1
+kind: Model
+metadata:
+  name: qwen2-5-3b
+  namespace: mini-maas
+spec:
+  artifactURI: mock://Qwen/Qwen2.5-3B-Instruct
+  engine: mock
+  image: mini-maas/fake-vllm:local
+  engineConfig:
+    maxModelLen: 8192
+    maxNumSeqs: 64
+    enablePrefixCaching: true
+  serving:
+    replicas: 1

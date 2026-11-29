@@ -67,9 +67,9 @@ def test_settlement(api, key_c, model):
                                        prompt="只回复一个字：好", stop=["\n"]), key=key_c)
     time.sleep(1.5)  # 等旁路结算完成（异步）
     # 请求2：预估 ≈ 25+480=505。若已回填（余额≈585）→ 过；若没回填（余额≈475）→ 429
-    s2, _, _ = post_raw(url, chat_body(model, max_tokens=480, ignore_eos=True,
-                                       prompt="写个长故事"), key=key_c)
-    ok = s1 == 200 and s2 == 200
+    s2, _, b2 = post_raw(url, chat_body(model, max_tokens=480, ignore_eos=True,
+                                        prompt="写个长故事"), key=key_c)
+    assert s1 == 200 and s2 == 200, f"settlement refund failed: s1={s1}, s2={s2}, b2={b2!r}"
 
 # ---------- #8 include_usage 注入（官方 SDK） ----------
 
@@ -85,4 +85,6 @@ def test_include_usage(api, key_a, model):
         chunks += 1
         if getattr(chunk, "usage", None):
             usage = chunk.usage
-    ok = chunks > 1 and usage is not None and usage.total_tokens > 0
+    assert chunks > 1 and usage is not None and usage.total_tokens > 0, (
+        f"include_usage injection failed: chunks={chunks}, usage={usage}"
+    )

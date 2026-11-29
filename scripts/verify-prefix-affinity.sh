@@ -98,8 +98,8 @@ if [ "${INCLUDE_SCALING:-0}" = "1" ]; then
   command -v kubectl >/dev/null || { echo "  [SKIP] 需要 kubectl"; }
   kubectl -n mini-maas patch model "${MODEL}" --type merge -p '{"spec":{"serving":{"replicas":3}}}'
   for _ in $(seq 1 60); do
-    n=$(kubectl -n mini-maas get model "$MODEL" -o jsonpath='{.status.endpoints}' 2>/dev/null | grep -o 'http' | wc -l)
-    [ "$n" -ge 3 ] && break; sleep 5
+    n=$(kubectl -n mini-maas get model "$MODEL" -o jsonpath='{.status.endpoints[*]}' 2>/dev/null | wc -w)
+    [ "$n" -ge 3 ] && break; sleep 2
   done
   echo "    当前 endpoint 数: $n"
   MOVED=0; KEPT=0

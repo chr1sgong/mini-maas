@@ -4,10 +4,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"hash/fnv"
 	"io"
 	"net/http"
 )
+
+// MaxRequestBodyBytes 单次推理请求体大小上限（10 MiB），防止恶意超大包导致内存溢出。
+const MaxRequestBodyBytes int64 = 10 << 20
 
 // InferenceParams 是网关在请求体里需要的全部字段
 type InferenceParams struct {
@@ -37,8 +41,14 @@ func ParamsMiddleware(injectUsage bool, affinityBytes int) func(http.Handler) ht
 				next.ServeHTTP(w, r)
 				return
 			}
+			r.Body = http.MaxBytesReader(w, r.Body, MaxRequestBodyBytes)
 			body, err := io.ReadAll(r.Body)
 			if err != nil {
+				var maxBytesErr *http.MaxBytesError
+				if errors.As(err, &maxBytesErr) {
+					WriteError(w, http.StatusRequestEntityTooLarge, "request_too_large", "invalid_request_error", "request body exceeds maximum allowed size")
+					return
+				}
 				WriteError(w, http.StatusBadRequest, "invalid_request_error", "invalid_request_error", "could not read request body")
 				return
 			}
@@ -67,6 +77,7 @@ func ParamsMiddleware(injectUsage bool, affinityBytes int) func(http.Handler) ht
 				mergeStreamOptions(fields)
 				if body, err = json.Marshal(fields); err != nil {
 					WriteError(w, http.StatusInternalServerError, "internal_error", "internal_error", "could not re-encode request body")
+					return
 				}
 			}
 			// !!! 还原body

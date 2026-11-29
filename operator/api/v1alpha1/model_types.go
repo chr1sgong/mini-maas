@@ -31,10 +31,10 @@ type ModelSpec struct {
 	// The following markers will use OpenAPI v3 schema to validate the value
 	// More info: https://book.kubebuilder.io/reference/markers/crd-validation.html
 
-	// +kubebuilder:validation:Pattern=`^hf://.+`
+	// +kubebuilder:validation:Pattern=`^(hf|mock)://.+`
 	ArtifactURI string `json:"artifactURI"`
 	// +kubebuilder:validation:Required
-	// +kubebuilder:validation:Enum=vllm
+	// +kubebuilder:validation:Enum=vllm;mock
 	Engine string `json:"engine"`
 	// +kubebuilder:validation:Required
 	// +kubebuilder:validation:XValidation:rule="self.matches('^.+:[^:@]+$')",message="image must include an explicit tag, e.g. vllm/vllm-openai:v0.11.0 (implicit or explicit latest is not allowed"

@@ -22,7 +22,15 @@ var modelGVR = schema.GroupVersionResource{
 }
 
 func NewDynamicClient(kubeconfig string) (dynamic.Interface, error) {
-	if cfg, err := rest.InClusterConfig(); err == nil {
+	if kubeconfig == "" {
+		if cfg, err := rest.InClusterConfig(); err == nil {
+			return dynamic.NewForConfig(cfg)
+		}
+		loadingRules := clientcmd.NewDefaultClientConfigLoadingRules()
+		cfg, err := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(loadingRules, &clientcmd.ConfigOverrides{}).ClientConfig()
+		if err != nil {
+			return nil, fmt.Errorf("build default kubeconfig: %w", err)
+		}
 		return dynamic.NewForConfig(cfg)
 	}
 	cfg, err := clientcmd.BuildConfigFromFlags("", kubeconfig)
@@ -82,7 +90,7 @@ func (a *Actuator) PatchReplicas(ctx context.Context, target int, reason string)
 		return err
 	}
 	var lastErr error
-	for attempt := 0; attempt < 3; attempt++ {
+	for attempt := range 3 {
 		_, err = a.cli.Resource(modelGVR).Namespace(a.namespace).Patch(ctx, a.model, types.MergePatchType, patch, metav1.PatchOptions{})
 		if err == nil {
 			return nil

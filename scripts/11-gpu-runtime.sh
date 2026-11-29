@@ -33,7 +33,7 @@ fi
 
 # nvidia-ctk 的合并配置会丢弃 k3s 生成的 registry(certs.d) 段，
 # 不补回的话 registries.yaml 里配的镜像加速全部失效
-if ! grep -q 'agent/etc/containerd/certs.d' "$TMPL_DIR/config.toml.tmpl"; then
+if ! sudo grep -q 'agent/etc/containerd/certs.d' "$TMPL_DIR/config.toml.tmpl"; then
   sudo tee -a "$TMPL_DIR/config.toml.tmpl" >/dev/null <<'EOF'
 
   [plugins."io.containerd.cri.v1.images".registry]
@@ -41,14 +41,20 @@ if ! grep -q 'agent/etc/containerd/certs.d' "$TMPL_DIR/config.toml.tmpl"; then
 EOF
 fi
 
-sudo systemctl restart k3s
-
-kubectl wait --for=condition=Ready node --all --timeout=180s
+sudo systemctl restart "$SVC"
 
 if [ "$SVC" != "k3s" ]; then
   echo "==> agent 节点完成（device-plugin 部署请在 control-plane 上执行）"
   exit 0
 fi
+
+for _ in $(seq 1 30); do
+  if [ -n "$(kubectl get nodes -o name 2>/dev/null || true)" ]; then
+    break
+  fi
+  sleep 2
+done
+kubectl wait --for=condition=Ready node --all --timeout=180s
 
 # NVIDIA device plugin：清单已本地化（raw.githubusercontent.com 国内不可达）。
 # 升级版本时重新下载 deploy/manifests/gpu-test/device-plugin.yaml
@@ -56,7 +62,13 @@ DP_MANIFEST="$(cd "$(dirname "$0")/.." && pwd)/deploy/manifests/gpu-test/device-
 kubectl apply -f "$DP_MANIFEST"
 kubectl -n kube-system rollout status daemonset/nvidia-device-plugin-daemonset --timeout=180s
 
-echo "=== allocatable（应该看到 nvidia.com/gpu: > 1）==="
+echo "=== allocatable（等待 kubelet 上报 nvidia.com/gpu）==="
+for _ in $(seq 1 15); do
+  if kubectl get node -o jsonpath='{.items[0].status.allocatable}' | grep -q 'nvidia.com/gpu'; then
+    break
+  fi
+  sleep 2
+done
 kubectl get node -o jsonpath='{.items[0].status.allocatable}{"\n"}'
 kubectl get node -o jsonpath='{.items[0].status.allocatable}' | grep -q 'nvidia.com/gpu' \
   && echo "OK: GPU 已可分配" \

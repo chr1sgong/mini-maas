@@ -13,12 +13,12 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import subprocess
-import sys
 import json
 import random
-from dataclasses import asdict, dataclass
+import subprocess
+import sys
 import time
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from openai import APIStatusError, AsyncOpenAI

@@ -29,10 +29,21 @@ func (t *transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	start := time.Now()
 	resp, err := t.base.RoundTrip(req)
 	if err != nil {
+		// 上游建连/传输失败，未产生有效推理消耗，全额退还预扣 TPM
+		if t.settleEnable {
+			ratelimit.SettleFromContext(req.Context(), openai.Usage{})
+		}
 		return resp, err
 	}
 	params, ok := openai.ParamsFrom(req.Context())
 	if !ok {
+		return resp, nil
+	}
+	// 上游直接返回 4xx/5xx 错误时同样未完成正常推理，全额退还预扣 TPM 且不包 SSE 旁路
+	if resp.StatusCode >= http.StatusBadRequest {
+		if t.settleEnable {
+			ratelimit.SettleFromContext(req.Context(), openai.Usage{})
+		}
 		return resp, nil
 	}
 	resp.Body = newTeeBody(resp.Body, req.Context(), teeOptions{

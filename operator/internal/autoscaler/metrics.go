@@ -46,7 +46,7 @@ func (c *PromClient) QueryScaler(ctx context.Context, promql string) (value floa
 	if err != nil {
 		return 0, false, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	var presp promResponse
 	if err := json.NewDecoder(resp.Body).Decode(&presp); err != nil {

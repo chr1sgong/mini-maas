@@ -22,10 +22,27 @@ def model():
 
 
 def test_healthz(api):
-    req = urllib.request.Request(f"{api}/healthz", method="GET")
+    base = api.removesuffix("/v1")
+    req = urllib.request.Request(f"{base}/healthz", method="GET")
     try:
         with urllib.request.urlopen(req, timeout=10) as resp:
             status = resp.status
     except urllib.error.HTTPError as e:
         status = e.code
     assert status == 200, f"status={status}"
+
+
+def test_models_tenant_isolation(api, model):
+    """GET /v1/models 应按租户权限过滤，只返回当前 API Key 允许访问的模型。"""
+    key_a = os.environ.get("GATEWAY_API_KEY_A", "sk-tenant-a-EXAMPLE")
+    req = urllib.request.Request(
+        f"{api}/models",
+        method="GET",
+        headers={"Authorization": f"Bearer {key_a}"},
+    )
+    with urllib.request.urlopen(req, timeout=10) as resp:
+        assert resp.status == 200
+        payload = json.loads(resp.read().decode())
+    ids = [m["id"] for m in payload.get("data", [])]
+    assert model in ids, f"expected {model!r} in {ids}"
+    assert "qwen2-5-3b" not in ids, f"tenant-a should not see qwen2-5-3b: {ids}"

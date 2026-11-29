@@ -1,0 +1,50 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: autoscaler
+  namespace: mini-maas
+  labels:
+    app: autoscaler
+    app.kubernetes.io/part-of: mini-maas
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: autoscaler
+  template:
+    metadata:
+      labels:
+        app: autoscaler
+        app.kubernetes.io/part-of: mini-maas
+    spec:
+      serviceAccountName: maas-autoscaler
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: autoscaler
+          image: mini-maas/autoscaler:local
+          imagePullPolicy: IfNotPresent
+          args:
+            - -prom-addr=http://prometheus.observability.svc.cluster.local:9090
+            - -namespace=mini-maas
+            - -model=qwen2.5-7b-awq
+            - -min=1
+            - -max=2
+            - -dry-run=true
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 20m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+      terminationGracePeriodSeconds: 10

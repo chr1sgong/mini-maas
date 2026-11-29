@@ -109,5 +109,89 @@ var _ = Describe("Model Controller", func() {
 			Expect(k8sClient.Get(ctx, typeNamespacedName, model)).To(Succeed())
 			Expect(model.Status.Phase).To(Equal("Pending"))
 		})
+
+		It("should exclude terminating and not-ready pods from endpoints", func() {
+			now := metav1.Now()
+			pods := []corev1.Pod{
+				{
+					ObjectMeta: metav1.ObjectMeta{Name: "ready-b"},
+					Status: corev1.PodStatus{
+						Phase:      corev1.PodRunning,
+						PodIP:      "10.42.0.20",
+						Conditions: []corev1.PodCondition{{Type: corev1.PodReady, Status: corev1.ConditionTrue}},
+					},
+				},
+				{
+					ObjectMeta: metav1.ObjectMeta{Name: "ready-a"},
+					Status: corev1.PodStatus{
+						Phase:      corev1.PodRunning,
+						PodIP:      "10.42.0.10",
+						Conditions: []corev1.PodCondition{{Type: corev1.PodReady, Status: corev1.ConditionTrue}},
+					},
+				},
+				{
+					ObjectMeta: metav1.ObjectMeta{Name: "terminating", DeletionTimestamp: &now},
+					Status: corev1.PodStatus{
+						Phase:      corev1.PodRunning,
+						PodIP:      "10.42.0.30",
+						Conditions: []corev1.PodCondition{{Type: corev1.PodReady, Status: corev1.ConditionTrue}},
+					},
+				},
+				{
+					ObjectMeta: metav1.ObjectMeta{Name: "not-ready"},
+					Status: corev1.PodStatus{
+						Phase:      corev1.PodRunning,
+						PodIP:      "10.42.0.40",
+						Conditions: []corev1.PodCondition{{Type: corev1.PodReady, Status: corev1.ConditionFalse}},
+					},
+				},
+				{
+					ObjectMeta: metav1.ObjectMeta{Name: "no-ip"},
+					Status: corev1.PodStatus{
+						Phase:      corev1.PodRunning,
+						Conditions: []corev1.PodCondition{{Type: corev1.PodReady, Status: corev1.ConditionTrue}},
+					},
+				},
+			}
+			Expect(collectReadyEndpoints(pods)).To(Equal([]string{"10.42.0.10:8000", "10.42.0.20:8000"}))
+		})
+
+		It("should build lightweight GPU-free deployment for mock engine", func() {
+			mockName := types.NamespacedName{Name: "mock-test", Namespace: resourceNamespace}
+			mockModel := &maasv1alpha1.Model{
+				ObjectMeta: metav1.ObjectMeta{
+					Name:      mockName.Name,
+					Namespace: mockName.Namespace,
+				},
+				Spec: maasv1alpha1.ModelSpec{
+					ArtifactURI: "mock://qwen2-5-7b",
+					Engine:      "mock",
+					Image:       "mini-maas/fake-vllm:local",
+					EngineConfig: maasv1alpha1.EngineConfig{
+						MaxModelLen: 4096,
+						MaxNumSeqs:  16,
+					},
+				},
+			}
+			Expect(k8sClient.Create(ctx, mockModel)).To(Succeed())
+			defer func() {
+				_ = k8sClient.Delete(ctx, mockModel)
+			}()
+
+			reconciler := &ModelReconciler{Client: k8sClient, Scheme: k8sClient.Scheme()}
+			_, err := reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: mockName})
+			Expect(err).NotTo(HaveOccurred())
+
+			dep := &appsv1.Deployment{}
+			Expect(k8sClient.Get(ctx, types.NamespacedName{
+				Name:      "mock-mock-test",
+				Namespace: resourceNamespace,
+			}, dep)).To(Succeed())
+			Expect(dep.Spec.Template.Spec.Containers).To(HaveLen(1))
+			c := dep.Spec.Template.Spec.Containers[0]
+			Expect(c.Resources.Limits).NotTo(HaveKey(resourceGPU))
+			Expect(dep.Spec.Template.Spec.Volumes).To(BeEmpty())
+			Expect(c.Args).To(ContainElements("--served-model-name=mock-test", "--max-num-seqs=16"))
+		})
 	})
 })

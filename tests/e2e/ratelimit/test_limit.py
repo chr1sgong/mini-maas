@@ -8,9 +8,9 @@
   python3 -m pytest tests/e2e/ratelimit/test_limit.py
 """
 
-from concurrent.futures import ThreadPoolExecutor
 import os
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -64,6 +64,7 @@ def key_d():
 
 
 def test_no_quota(api, key, model):
+    time.sleep(1.2)  # 确保 key 的 QPS 桶（5/s, burst=5）测试前满格，不依赖前置用例状态
     url = f"{api}/chat/completions"
     body = chat_body(model, max_tokens=1)
     # 先并发打 50 个假 key（全部应 401），再立刻并发 5 个真 key。
@@ -74,10 +75,11 @@ def test_no_quota(api, key, model):
     with ThreadPoolExecutor(5) as ex:
         reals = list(ex.map(lambda _: post_raw(url, body, key=key), range(5)))
     real_codes = [s for s, _, _ in reals]
-    assert fake_ok and real_codes.count(200) == 5
-    time.sleep(2)  # 让 key 的 QPS 桶回满，供 #5 用
+    assert fake_ok and real_codes.count(200) == 5, f"fake_ok={fake_ok}, real_codes={real_codes}"
+
 
 def test_qps_limit(api, key_a, model):
+    time.sleep(1.5)  # 让 key_a 的 QPS 桶回满，不依赖上一个用例是否提前失败
     url = f"{api}/chat/completions"
     body = chat_body(model, max_tokens=1)
     with ThreadPoolExecutor(20) as ex:
@@ -87,7 +89,10 @@ def test_qps_limit(api, key_a, model):
     retry_after_ok = all("Retry-After" in h for _, h, _ in rejected)
     type_ok = all((error_envelope(b) or {}).get("type") == "requests" for _, _, b in rejected)
     # 桶容量 5、补充 5/s：并发 20 个应过约 5 个（测试期间补充可略多）
-    ok = 4 <= len(passed) <= 10 and len(rejected) >= 8 and retry_after_ok and type_ok
+    assert 4 <= len(passed) <= 10 and len(rejected) >= 8 and retry_after_ok and type_ok, (
+        f"qps limit unexpected: passed={len(passed)}, rejected={len(rejected)}, "
+        f"retry_after_ok={retry_after_ok}, type_ok={type_ok}"
+    )
     time.sleep(1.5)
     with ThreadPoolExecutor(3) as ex:
         after = list(ex.map(lambda _: post_raw(url, body, key=key_a), range(3)))
