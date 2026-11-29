@@ -43,13 +43,14 @@
 ## 仓库结构
 
 ```bash
-operator/    Model CRD + controller + autoscaler（kubebuilder，独立 go module）
-gateway/     OpenAI 兼容多租户网关（独立 go module）
-deploy/      manifests（vllm / gpu-test / observability）与 Model CR 样例
-bench/       bench.py 压测器
-scripts/     环境搭建、压测、导出、渲染脚本
-tests/e2e/   网关 e2e 测试（pytest）
-docs/        baseline / designs / experiments 归档
+operator/       Model CRD + controller + autoscaler（kubebuilder，独立 go module）
+gateway/        OpenAI 兼容多租户网关（独立 go module）
+tools/fake-vllm/轻量级 Mock 推理引擎（0 GPU，用于无卡联调与 CI E2E）
+deploy/         Kustomize 分层编排（base / overlays）与旧版 manifests
+bench/          bench.py 压测器
+scripts/        环境搭建、压测、导出、渲染与 E2E 脚本
+tests/e2e/      网关 e2e 测试（pytest）
+docs/           baseline / designs / experiments 归档
 ```
 
 ## Quick Start
@@ -75,7 +76,24 @@ docs/        baseline / designs / experiments 归档
 ```bash
 git clone https://github.com/chr1sgong/mini-maas.git  # clone repo
 cd mini-maas
-uv sync                                               # 使用uv管理python环境
+bash scripts/00-setup-wsl-dev.sh                      # 全新 WSL2/Ubuntu 环境一键装 Go / uv / Docker / nvidia-ctk（已有环境可跳过，直接 uv sync --group dev）
+```
+
+### 快速体验：无卡 Mock 全链路联调 & 一键 E2E（无需手工 `go run`）
+
+本地构建镜像并导入 k3s（不推送任何外部镜像仓库），通过 `engine: mock` + `fake-vllm` 在零 GPU 消耗下跑通 Operator → Gateway → 鉴权/限流/结算 → `prefix_affinity` 扩缩容全链路：
+
+```bash
+make test           # 运行 gateway / fake-vllm / operator（含 envtest + autoscaler）全部单元测试
+make dev-up-mock    # 构建本地镜像 -> 导入 k3s -> Kustomize 部署 dev-mock 全套服务
+make e2e            # 自动 port-forward 并运行 pytest tests/e2e/ + verify-prefix-affinity.sh（含扩缩容）
+make dev-down       # 清理 dev-mock 测试部署
+```
+
+日常只改了单个服务代码时，可以秒级热更新：
+```bash
+make dev-reload-gateway    # 仅重编 gateway 镜像、导入 k3s 并滚动重启
+make dev-reload-operator   # 仅重编 operator 镜像、导入 k3s 并滚动重启
 ```
 
 ### 1. 搭建集群与 GPU 运行时
@@ -97,7 +115,15 @@ kubectl -n mini-maas port-forward pod/<pod-name> 8080:8000 # 通过端口转发�
 make 15-smoke          # OpenAI SDK 流式冒烟
 ```
 
-**Operator 路径**（声明式管理）：
+**集群内一键部署（推荐，Kustomize + 最小权限 RBAC）**：
+
+```bash
+make dev-up-gpu        # 本地构建 operator/gateway/autoscaler 镜像导入 k3s，部署 local-gpu overlay（含 Prometheus + Grafana）
+kubectl -n mini-maas get models,pods
+kubectl -n mini-maas port-forward svc/gateway 8080:8080
+```
+
+**Operator 本地调试路径**：
 
 ```bash
 cd operator
@@ -167,13 +193,13 @@ python3 scripts/render_charts.py ... # 渲染报告图
 
 - [ ] prefix_affinity实验数据。
 - [ ] 详细设计文档。
-- [ ] 服务测试、部署与打包CI/CD.
+- [x] 服务本地容器化、Kustomize 编排、Mock E2E 与 GitHub Actions CI（远程镜像仓库发布留待云端多卡阶段补齐）。
 
 ### P1 核心功能扩展
 
 - [ ] routing支持更多的路由算法，与之对应的指标收集。上游实例故障时的重试/failover/熔断能力。
 - [ ] autoscaler支持更多指标和更多的扩容方式。
-- [ ] 网关安全与租户管理。请求支持https(TLS)，租户目前只有一个配置文件, 且routing和autoscaler都是使用kubeconfig本地admin权限的。
+- [ ] 网关安全与租户管理。请求支持https(TLS)，租户配置动态化（注：gateway 与 autoscaler 的集群内最小权限 ServiceAccount/RBAC 已通过 Kustomize 落地）。
 - [ ] 高可用——gateway/autoscaler/operator目前都是单实例运行，没有多副本与leader election，gateway的stateless横向扩展也需要验证。
 
 ### P2 平台长期演化

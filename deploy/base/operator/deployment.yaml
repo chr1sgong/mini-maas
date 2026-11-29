@@ -1,0 +1,60 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: maas-operator
+  namespace: mini-maas
+  labels:
+    app: maas-operator
+    app.kubernetes.io/part-of: mini-maas
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: maas-operator
+  template:
+    metadata:
+      labels:
+        app: maas-operator
+        app.kubernetes.io/part-of: mini-maas
+    spec:
+      serviceAccountName: maas-operator
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: manager
+          image: mini-maas/operator:local
+          imagePullPolicy: IfNotPresent
+          args:
+            - --health-probe-bind-address=:8081
+          ports:
+            - name: health
+              containerPort: 8081
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: health
+            initialDelaySeconds: 5
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: health
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+      terminationGracePeriodSeconds: 10

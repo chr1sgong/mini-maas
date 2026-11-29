@@ -1,0 +1,30 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: maas-autoscaler
+  namespace: mini-maas
+---
+# 最小权限：Autoscaler 只需要读取并 patch Model CR 的 spec.serving.replicas
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: maas-autoscaler-role
+  namespace: mini-maas
+rules:
+  - apiGroups: ["maas.chr1sgong.io"]
+    resources: ["models"]
+    verbs: ["get", "list", "watch", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: maas-autoscaler-rolebinding
+  namespace: mini-maas
+subjects:
+  - kind: ServiceAccount
+    name: maas-autoscaler
+    namespace: mini-maas
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: maas-autoscaler-role

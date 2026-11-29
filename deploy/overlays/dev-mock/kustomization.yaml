@@ -1,0 +1,15 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base/namespace
+  - ../../base/operator
+  - ../../base/gateway
+  - models.yaml
+configMapGenerator:
+  - name: gateway-config
+    namespace: mini-maas
+    behavior: replace
+    files:
+      - config.json=gateway-e2e.json
+    options:
+      disableNameSuffixHash: true

@@ -1,0 +1,30 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: maas-gateway
+  namespace: mini-maas
+---
+# 最小权限：Gateway 只需要在 mini-maas namespace 内读取/watch Model CR 的 status.endpoints
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: maas-gateway-role
+  namespace: mini-maas
+rules:
+  - apiGroups: ["maas.chr1sgong.io"]
+    resources: ["models"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: maas-gateway-rolebinding
+  namespace: mini-maas
+subjects:
+  - kind: ServiceAccount
+    name: maas-gateway
+    namespace: mini-maas
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: maas-gateway-role
