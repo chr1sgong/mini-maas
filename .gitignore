@@ -9,6 +9,7 @@ venv/
 
 bin/
 *.test
+cover.out
 
 *.safetensors
 *.gguf

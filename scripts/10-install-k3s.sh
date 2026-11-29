@@ -51,6 +51,13 @@ mkdir -p ~/.kube
 sudo cp /etc/rancher/k3s/k3s.yaml ~/.kube/config
 sudo chown "$USER":"$USER" ~/.kube/config
 
+# apiserver 刚起来时 Node 对象可能还未完成注册，直接 kubectl wait 会报 no matching resources found
+for _ in $(seq 1 30); do
+  if [ -n "$(kubectl get nodes -o name 2>/dev/null || true)" ]; then
+    break
+  fi
+  sleep 2
+done
 kubectl wait --for=condition=Ready node --all --timeout=180s
 kubectl get node -o wide
 echo "OK: k3s 就绪"
