@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+	"sync"
 
 	"github.com/mini-maas/gateway/internal/auth"
 	"github.com/mini-maas/gateway/internal/metrics"
@@ -40,12 +41,15 @@ func NewMiddleware(reg *Registry, defaultMaxTokens int) func(http.Handler) http.
 					write429(w, "tokens", pair.tpm.RetryAfter(estimateTokens))
 					return
 				}
-				// ctx注入结算函数
+				// ctx注入幂等结算函数（sync.Once 保证单请求最多结算/退款一次）
 				// TODO: 这个设计不太好, 需要把结算单独剥离出来,这里注入一个标签好一些
+				var settleOnce sync.Once
 				ctx = withSettle(ctx, func(usage openai.Usage) {
-					refund := estimateTokens - float64(usage.TotalTokens)
-					pair.tpm.Refund(refund)
-					log.Printf("settle tenant=%s 预估扣减量=%.0f 实际用量=%d 归还量=%.0f", id.Tenant, estimateTokens, usage.TotalTokens, refund)
+					settleOnce.Do(func() {
+						refund := estimateTokens - float64(usage.TotalTokens)
+						pair.tpm.Refund(refund)
+						log.Printf("settle tenant=%s 预估扣减量=%.0f 实际用量=%d 归还量=%.0f", id.Tenant, estimateTokens, usage.TotalTokens, refund)
+					})
 				})
 			}
 			next.ServeHTTP(w, r.WithContext(ctx))

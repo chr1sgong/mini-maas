@@ -95,8 +95,9 @@ func Decide(cfg Config, st State, sig Signal, now time.Time) (Decision, State) {
 	case now.Sub(st.LastScaleUp) < cfg.UpCooldown:
 		return hold(st, "idle past window but in up_cooldown (last_scale_up=%s)", st.LastScaleUp)
 	default:
+		idleDur := now.Sub(st.idleSince).Round(time.Second)
 		st.LastScaleDown = now
 		st.idleSince = time.Time{} // 缩容中,把idle时间清零
-		return Decision{Act: true, Target: st.Current - 1, Reason: fmt.Sprintf("idle for %s >= down_window %s", now.Sub(st.idleSince).Round(time.Second), cfg.DownWindow)}, st
+		return Decision{Act: true, Target: st.Current - 1, Reason: fmt.Sprintf("idle for %s >= down_window %s", idleDur, cfg.DownWindow)}, st
 	}
 }

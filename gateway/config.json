@@ -1,7 +1,7 @@
 {
   "listen": ":8080",
   "metering": true,
-  "defaults": { "max_tokens": 1024 },
+  "defaults": { "max_completion_tokens": 1024 },
   "routing": {
     "strategy": "prefix_affinity",
     "affinity_bytes": 256,

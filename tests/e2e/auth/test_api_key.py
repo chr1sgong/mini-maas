@@ -1,4 +1,5 @@
 import os
+
 import pytest
 
 from tests.e2e.utils import chat_body, error_envelope, post_raw

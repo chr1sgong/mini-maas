@@ -85,11 +85,15 @@ func (h *Handler) ChatCompletions(w http.ResponseWriter, r *http.Request) {
 // GET /v1/models
 func (h *Handler) Models(w http.ResponseWriter, r *http.Request) {
 	models := h.Table.Models()
+	id, hasID := auth.IdentityFrom(r.Context())
 	list := openai.ModelList{
 		Object: "list",
 		Data:   make([]openai.ModelObject, 0, len(models)),
 	}
 	for _, m := range models {
+		if hasID && !auth.AllowsModel(id, m) {
+			continue
+		}
 		list.Data = append(list.Data, openai.ModelObject{
 			ID:      m,
 			Object:  "model",
@@ -97,6 +101,7 @@ func (h *Handler) Models(w http.ResponseWriter, r *http.Request) {
 			OwnedBy: "vllm",
 		})
 	}
+	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	_ = json.NewEncoder(w).Encode(list)
 }

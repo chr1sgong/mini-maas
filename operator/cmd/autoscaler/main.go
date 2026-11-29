@@ -19,11 +19,11 @@ func main() {
 		maxR        = flag.Int("max", 2, "max replicas")
 		tick        = flag.Duration("tick", 5*time.Second, "loop interval")
 		upThreshold = flag.Float64("up-threshold", 4, "scale up when metrics >= this")
-		upSamples   = flag.Int("up-samples", 2, "consecutive reaching samples requred to scale up")
+		upSamples   = flag.Int("up-samples", 2, "consecutive reaching samples required to scale up")
 		idleRunning = flag.Float64("idle-running", 1, "running <= this counts as idle")
 		downWindow  = flag.Duration("down-window", 5*time.Minute, "sustained idle required to scale down")
 		upCooldown  = flag.Duration("up-cooldown", 5*time.Minute, "no scale-down within this after a scale up")
-		dryRun      = flag.Bool("dry-run", false, "log descisions without pathcing the CR")
+		dryRun      = flag.Bool("dry-run", false, "log decisions without patching the CR")
 	)
 	flag.Parse()
 
@@ -49,7 +49,10 @@ func main() {
 	if *dryRun {
 		mode = "DRY-RUN"
 	}
-	log.Printf("autoscaler %s model=%s/%s min=%d max=%d tick=%s up=%.1f*%d down=idle%s", mode, *namespace, *model, *minR, *maxR, *tick, *upThreshold, *upSamples, *downWindow)
+	log.Printf(
+		"autoscaler %s model=%s/%s min=%d max=%d tick=%s up=%.1f*%d down=idle%s",
+		mode, *namespace, *model, *minR, *maxR, *tick, *upThreshold, *upSamples, *downWindow,
+	)
 
 	st := autoscaler.State{}
 	step(cfg, promClient, act, *model, *dryRun, &st)
@@ -60,7 +63,14 @@ func main() {
 	}
 }
 
-func step(cfg autoscaler.Config, promClient *autoscaler.PromClient, act *autoscaler.Actuator, model string, dryRun bool, st *autoscaler.State) {
+func step(
+	cfg autoscaler.Config,
+	promClient *autoscaler.PromClient,
+	act *autoscaler.Actuator,
+	model string,
+	dryRun bool,
+	st *autoscaler.State,
+) {
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
 
@@ -89,7 +99,10 @@ func step(cfg autoscaler.Config, promClient *autoscaler.PromClient, act *autosca
 	*st = next
 
 	if !dec.Act {
-		log.Printf("hold replicas=%d actual=%d waiting=%.1f running=%.1f reason=%q", st.Current, st.Actual, waiting, running, dec.Reason)
+		log.Printf(
+			"hold replicas=%d actual=%d waiting=%.1f running=%.1f reason=%q",
+			st.Current, st.Actual, waiting, running, dec.Reason,
+		)
 		return
 	}
 

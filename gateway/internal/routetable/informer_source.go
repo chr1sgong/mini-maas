@@ -24,12 +24,21 @@ var modelGVR = schema.GroupVersionResource{
 }
 
 func NewDynamicClient(kubeconfig string) (dynamic.Interface, error) {
-	// case1 集群内运行: ServiceAccount token自动注入,直接可用
-	if cfg, err := rest.InClusterConfig(); err == nil {
+	if kubeconfig == "" {
+		// case1 集群内运行: ServiceAccount token自动注入,直接可用
+		if cfg, err := rest.InClusterConfig(); err == nil {
+			return dynamic.NewForConfig(cfg)
+		}
+		// case2 集群外未显式指定路径: 走默认加载规则 ($KUBECONFIG / ~/.kube/config)
+		loadingRules := clientcmd.NewDefaultClientConfigLoadingRules()
+		cfg, err := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(loadingRules, &clientcmd.ConfigOverrides{}).ClientConfig()
+		if err != nil {
+			return nil, fmt.Errorf("build default kubeconfig: %w", err)
+		}
 		return dynamic.NewForConfig(cfg)
 	}
 
-	// case2 集群外运行: 使用kubeconfig文件
+	// case3 集群外显式指定kubeconfig文件
 	cfg, err := clientcmd.BuildConfigFromFlags("", kubeconfig)
 	if err != nil {
 		return nil, fmt.Errorf("build kubeconfig: %w", err)

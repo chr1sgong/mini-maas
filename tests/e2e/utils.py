@@ -1,6 +1,7 @@
 import json
-import urllib.request
 import urllib.error
+import urllib.request
+
 
 def chat_body(model, max_tokens, stream=False, prompt="hi", ignore_eos=False, stop=None):
     body = {
@@ -21,10 +22,11 @@ def post_raw(url, body, key="UNSET", timeout=180, extra_headers=None):
         url, data=json.dumps(body).encode(), method="POST",
         headers={"Content-Type": "application/json"},
     )
-    if key != "UNSET":
+    if key is not None and key != "UNSET":
         req.add_header("Authorization", f"Bearer {key}")
     for k, v in (extra_headers or {}).items():
-        req.remove_header("Authorization")
+        if k.lower() == "authorization":
+            req.remove_header("Authorization")
         req.add_header(k, v)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:

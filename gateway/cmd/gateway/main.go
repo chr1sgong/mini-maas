@@ -23,7 +23,7 @@ import (
 func main() {
 	configPath := flag.String("config", "gateway.json", "配置文件路径(JSON)")
 	namespace := flag.String("namespace", "mini-maas", "Model CR 所在的k8s namespace")
-	kubeconfig := flag.String("kubeconfig", "default", "kubeconfig 文件路径; 空则in-cluster优先、fallback默认路经")
+	kubeconfig := flag.String("kubeconfig", "", "kubeconfig 文件路径; 空则in-cluster优先、fallback默认路径")
 
 	flag.Parse()
 
@@ -35,8 +35,21 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	// 路由表: 通过informer watch model CR实现
+	// 记录在途请求
+	tracker := proxy.NewInflightTracker()
+	metrics.RegisterInflight(tracker)
+
+	// 路由表: 通过informer watch model CR实现，替换时同步回收已下线 endpoint 计数器
 	table := routetable.NewTable()
+	table.SetOnReplace(func(snapshot map[string][]string) {
+		active := make(map[string]struct{})
+		for _, eps := range snapshot {
+			for _, ep := range eps {
+				active[ep] = struct{}{}
+			}
+		}
+		tracker.Prune(active)
+	})
 	dynamicClient, err := routetable.NewDynamicClient(*kubeconfig)
 	if err != nil {
 		log.Fatalf("failed to create dynamic client: %v", err)
@@ -63,9 +76,6 @@ func main() {
 	registry := ratelimit.NewRegistry(identities)
 
 	transport := metering.WrapTransport(proxy.NewTransport(), cfg.Metering)
-	// 记录在途请求
-	tracker := proxy.NewInflightTracker()
-	metrics.RegisterInflight(tracker)
 	// 路由选择器
 	picker, err := proxy.NewPicker(cfg.Routing.Strategy, tracker, cfg.Routing.MaxAffinityInflight)
 	if err != nil {

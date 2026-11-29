@@ -43,7 +43,7 @@ func TestAuthRejectsThreeStates(t *testing.T) {
 	}
 }
 
-func TestAuthModelNotAllowedIs404(t *testing.T) {
+func TestAuthModelNotAllowedIs403(t *testing.T) {
 	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		t.Error("rejected request reached next handler")
 	})
@@ -51,7 +51,7 @@ func TestAuthModelNotAllowedIs404(t *testing.T) {
 	rec := httptest.NewRecorder()
 	mw.ServeHTTP(rec, chatRequest("Bearer sk-good", &openai.InferenceParams{Model: "m2"}))
 	if rec.Code != http.StatusForbidden {
-		t.Fatalf("status = %d, want 404", rec.Code)
+		t.Fatalf("status = %d, want 403", rec.Code)
 	}
 }
 
@@ -70,13 +70,15 @@ func TestAuthInjectsIdentity(t *testing.T) {
 	}
 }
 
-func TestHealthzExempt(t *testing.T) {
+func TestNonV1PathsExempt(t *testing.T) {
 	mw := NewMiddleware(testStore())(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
-	rec := httptest.NewRecorder()
-	mw.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/healthz", nil))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("healthz status = %d, want 200", rec.Code)
+	for _, path := range []string{"/healthz", "/metrics"} {
+		rec := httptest.NewRecorder()
+		mw.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s status = %d, want 200", path, rec.Code)
+		}
 	}
 }
