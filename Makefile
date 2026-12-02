@@ -15,7 +15,7 @@ PYTHON ?= $(shell [ -x .venv/bin/python ] && echo .venv/bin/python || echo pytho
 
 .PHONY: help 10-k3s 11-gpu-runtime 12-verify-gpu 13-image 14-vllm 15-smoke 20-baseline \
 	test lint sync-crd images image-operator image-gateway image-autoscaler image-fake-vllm \
-	k3s-import kind-load dev-up-mock dev-up-gpu dev-reload-gateway dev-reload-operator dev-down e2e
+	k3s-import kind-load dev-up-mock dev-up-gpu dev-reload-gateway dev-reload-operator dev-down dev-down-gpu e2e
 
 help: ## 显示常用研发与测试命令
 	@awk 'BEGIN {FS = ":.*##"; printf "\nUsage:\n  make \033[36m<target>\033[0m\n"} /^[a-zA-Z0-9_-]+:.*?##/ { printf "  \033[36m%-22s\033[0m %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -90,6 +90,7 @@ dev-up-mock: images k3s-import ## 本地 k3s 一键部署无卡 mock 全套联�
 	kubectl apply -f deploy/base/operator/crd.yaml
 	kubectl wait --for=condition=Established crd/models.maas.chr1sgong.io --timeout=30s
 	kubectl apply -k deploy/overlays/dev-mock
+	kubectl -n mini-maas rollout restart deploy/gateway
 	kubectl -n mini-maas rollout status deploy/maas-operator --timeout=120s
 	kubectl -n mini-maas rollout status deploy/gateway --timeout=120s
 
@@ -98,6 +99,7 @@ dev-up-gpu: image-operator image-autoscaler image-gateway ## 本地 4090 k3s 一
 	kubectl apply -f deploy/base/operator/crd.yaml
 	kubectl wait --for=condition=Established crd/models.maas.chr1sgong.io --timeout=30s
 	kubectl apply -k deploy/overlays/local-gpu
+	kubectl -n mini-maas rollout restart deploy/gateway
 	kubectl -n mini-maas rollout status deploy/maas-operator --timeout=120s
 	kubectl -n mini-maas rollout status deploy/gateway --timeout=120s
 
@@ -116,3 +118,6 @@ e2e: ## 对当前已部署的 dev-mock 集群跑全量 E2E（pytest + prefix_aff
 
 dev-down: ## 清理 dev-mock 部署（保留 CRD 与基础环境）
 	kubectl delete -k deploy/overlays/dev-mock --ignore-not-found
+
+dev-down-gpu: ## 清理 local-gpu 部署（含观测栈，保留 CRD 与本地模型缓存）
+	kubectl delete -k deploy/overlays/local-gpu --ignore-not-found
