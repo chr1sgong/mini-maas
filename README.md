@@ -37,7 +37,7 @@
 - ✅ **调度策略**：round_robin / least_inflight / prefix_affinity 三种algorhtims + 路由决策响应头，2副本下 round_robin/least_inflight 分布验证通过。
 - ✅ **可观测性**：Prometheus 抓取vLLM与网关指标，Grafana基础面板（Traffic/Latency/Throughput/Routing/Saturation/GPU），压测进行中实时可见。
 - ✅ **压测-看板闭环**：bench/网关/引擎三视角计数数据；单次压测数据10分钟内可导出成报告。
-- ✅ **弹性伸缩**：基础autoscaler接管副本数——突发流量扩容 t1−T0 ≤ 90s，静默5分钟自动缩容（数据见 `docs/experiments/autoscaler-baseline`）。
+- ✅ **弹性伸缩**：基础autoscaler接管副本数——突发流量扩容 t1−T0 ≤ 90s，静默5分钟自动缩容（数据见 `docs/experiments/20261003-autoscaler-baseline`）。
 - ✅ **多节点复制**：2台双卡4090云主机组网（k3s server+agent），整套 manifests 原样 apply 成功；7B 扩4副本跨节点调度 + 网关跨节点路由分布验证通过（`docs/experiments/20261004-multinode`）。
 
 ## 仓库结构
