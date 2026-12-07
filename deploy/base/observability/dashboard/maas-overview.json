@@ -54,8 +54,8 @@
       "targets": [
         { "refId": "A", "expr": "histogram_quantile(0.5, sum by (le, model) (rate(maas_gateway_tpot_seconds_bucket[1m])))", "legendFormat": "gw P50 {{model}}" },
         { "refId": "B", "expr": "histogram_quantile(0.99, sum by (le, model) (rate(maas_gateway_tpot_seconds_bucket[1m])))", "legendFormat": "gw P99 {{model}}" },
-        { "refId": "C", "expr": "histogram_quantile(0.5, sum by (le) (rate(vllm:time_per_output_token_seconds_bucket[1m])))", "legendFormat": "vllm P50" },
-        { "refId": "D", "expr": "histogram_quantile(0.99, sum by (le) (rate(vllm:time_per_output_token_seconds_bucket[1m])))", "legendFormat": "vllm P99" }
+        { "refId": "C", "expr": "histogram_quantile(0.5, sum by (le) (rate(vllm:request_time_per_output_token_seconds_bucket[1m])))", "legendFormat": "vllm P50" },
+        { "refId": "D", "expr": "histogram_quantile(0.99, sum by (le) (rate(vllm:request_time_per_output_token_seconds_bucket[1m])))", "legendFormat": "vllm P99" }
       ]
     },
     { "id": 7, "type": "row", "title": "Throughput", "gridPos": { "h": 1, "w": 24, "x": 0, "y": 16 }, "panels": [], "collapsed": false },
