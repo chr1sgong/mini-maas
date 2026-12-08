@@ -183,16 +183,17 @@ python3 scripts/render_charts.py ... # 渲染报告图
 
 ## 文档索引
 
+- 演进路线图：`docs/ROADMAP.md`
+- 设计文档：`docs/designs/`
 - 基线数据：`docs/baseline/`
-- 设计笔记：`docs/designs/`
 - 实验归档：`docs/experiments/`
 
 ## TODO
 
 ### P0 收尾工作
 
-- [ ] prefix_affinity实验数据。
-- [ ] 详细设计文档。
+- [ ] prefix_affinity实验数据（`pl=0` 基线已归档于 `docs/experiments/20261011-prefix-affinity/`，含前缀命中率对比的 `pl>0` 压测随云端多卡阶段统一验证）。
+- [x] 详细设计文档（总览、控制面与部署、推理网关、弹性伸缩、可观测性闭环与指标字典均已归档于 `docs/designs/`）。
 - [x] 服务本地容器化、Kustomize 编排、Mock E2E 与 GitHub Actions CI（远程镜像仓库发布留待云端多卡阶段补齐）。
 
 ### P1 核心功能扩展

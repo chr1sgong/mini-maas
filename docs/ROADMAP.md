@@ -19,7 +19,7 @@ flowchart LR
   - 在本地 k3s 上使用 `local-gpu` 编排完成真实 vLLM 部署。
   - 验证集群内 Gateway 流式代理转发正常。
   - 验证集群内 Prometheus 自动发现 vLLM 与 Gateway 指标，Grafana 面板自动加载可见。
-- [ ] **补齐核心设计文档（`docs/designs/`）**
+- [x] **补齐核心设计文档（`docs/designs/`）**
   - 平台总览与设计文档索引（控制面 / 数据面 / 观测面全景）。
   - 控制面与部署设计（Model CRD、Operator 调谐模型、最小权限 RBAC 与 Kustomize 分层）。
   - 推理网关设计（流式代理、多租户限流与 TPM 结算、路由策略）。

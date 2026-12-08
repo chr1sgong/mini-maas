@@ -1,0 +1,206 @@
+<mxfile host="Electron" modified="2026-12-08T08:12:00.000Z" version="26.0.0">
+  <diagram id="gateway-routing-and-table" name="Gateway 动态路由表与调度策略">
+    <mxGraphModel dx="1422" dy="800" grid="1" gridSize="10" guides="1"
+                  tooltips="1" connect="1" arrows="1" fold="1"
+                  page="1" pageScale="1" pageWidth="1280" pageHeight="760"
+                  math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- TITLE -->
+        <mxCell id="title" value="Gateway 动态路由表同步与实例调度策略"
+                style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=18;fontStyle=1;"
+                vertex="1" parent="1">
+          <mxGeometry x="290" y="20" width="700" height="40" as="geometry" />
+        </mxCell>
+
+        <!-- LEFT LANE: ROUTE TABLE SYNC -->
+        <mxCell id="lane-rt" value="动态路由表同步与计数器回收"
+                style="swimlane;startSize=30;fillColor=#fff9e6;strokeColor=#d6b656;fontStyle=1;fontSize=13;"
+                vertex="1" parent="1">
+          <mxGeometry x="40" y="80" width="400" height="640" as="geometry" />
+        </mxCell>
+
+        <mxCell id="k8s-cr" value="&lt;b&gt;Kubernetes API (Model CR)&lt;/b&gt;&lt;br&gt;Operator 回填 status.endpoints&lt;br&gt;([PodIP:8000, ...])"
+                style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;"
+                vertex="1" parent="lane-rt">
+          <mxGeometry x="40" y="55" width="320" height="80" as="geometry" />
+        </mxCell>
+
+        <mxCell id="informer" value="&lt;b&gt;Dynamic InformerSource&lt;/b&gt;&lt;br&gt;List-and-Watch + 断线自动 Relist&lt;br&gt;启动等待 Synced() 后开放 HTTP 服务"
+                style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;"
+                vertex="1" parent="lane-rt">
+          <mxGeometry x="40" y="185" width="320" height="95" as="geometry" />
+        </mxCell>
+
+        <mxCell id="cow-table" value="&lt;b&gt;routetable.Table（COW 原子快照）&lt;/b&gt;&lt;br&gt;atomic.Pointer[map[model][]endpoint]&lt;br&gt;读路径无锁，写路径整体替换快照"
+                style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#0050ef;fontSize=12;"
+                vertex="1" parent="lane-rt">
+          <mxGeometry x="40" y="335" width="320" height="100" as="geometry" />
+        </mxCell>
+
+        <mxCell id="tracker" value="&lt;b&gt;InflightTracker&lt;/b&gt;&lt;br&gt;sync.Map 维护 endpoint 在途并发&lt;br&gt;OnReplace 回调 Prune 已下线端点计数器"
+                style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=12;"
+                vertex="1" parent="lane-rt">
+          <mxGeometry x="40" y="495" width="320" height="100" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e-cr-inf" value="Add / Update / Delete"
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;"
+                edge="1" source="k8s-cr" target="informer" parent="lane-rt">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e-inf-tbl" value="Replace(snapshot)"
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;"
+                edge="1" source="informer" target="cow-table" parent="lane-rt">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e-tbl-trk" value="OnReplace → Prune(active)"
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1;endArrow=open;endFill=0;"
+                edge="1" source="cow-table" target="tracker" parent="lane-rt">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- RIGHT LANE: PICKER STRATEGIES -->
+        <mxCell id="lane-pick" value="实例调度策略（proxy.Picker）"
+                style="swimlane;startSize=30;fillColor=#eef5ff;strokeColor=#6c8ebf;fontStyle=1;fontSize=13;"
+                vertex="1" parent="1">
+          <mxGeometry x="500" y="80" width="740" height="640" as="geometry" />
+        </mxCell>
+
+        <mxCell id="pick-in" value="&lt;b&gt;Handler.ChatCompletions&lt;/b&gt;&lt;br&gt;Endpoints(model) → Picker.Pick(params, endpoints)"
+                style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;"
+                vertex="1" parent="lane-pick">
+          <mxGeometry x="210" y="50" width="320" height="65" as="geometry" />
+        </mxCell>
+
+        <mxCell id="strat-rr" value="&lt;b&gt;round_robin&lt;/b&gt;&lt;br&gt;按模型游标取模轮询&lt;br&gt;reason: round-robin&lt;br&gt;（ReleaseFn 为空操作）"
+                style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;"
+                vertex="1" parent="lane-pick">
+          <mxGeometry x="30" y="175" width="195" height="125" as="geometry" />
+        </mxCell>
+
+        <mxCell id="strat-li" value="&lt;b&gt;least_inflight&lt;/b&gt;&lt;br&gt;pickMu 下选在途最小端点&lt;br&gt;并原子 +1&lt;br&gt;reason: least-inflight"
+                style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;"
+                vertex="1" parent="lane-pick">
+          <mxGeometry x="270" y="175" width="200" height="125" as="geometry" />
+        </mxCell>
+
+        <mxCell id="strat-pa" value="&lt;b&gt;prefix_affinity&lt;/b&gt;&lt;br&gt;messages 前缀 FNV-1a 64-bit&lt;br&gt;Rendezvous 哈希选首选节点"
+                style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=12;"
+                vertex="1" parent="lane-pick">
+          <mxGeometry x="515" y="175" width="195" height="125" as="geometry" />
+        </mxCell>
+
+        <mxCell id="dec-pa" value="AffinityKey == 0 或&lt;br&gt;preferred 在途 &amp;gt;= maxInflight？"
+                style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;fontStyle=1;"
+                vertex="1" parent="lane-pick">
+          <mxGeometry x="470" y="345" width="245" height="95" as="geometry" />
+        </mxCell>
+
+        <mxCell id="pa-hit" value="&lt;b&gt;命中亲和实例&lt;/b&gt;&lt;br&gt;tracker.Acquire(preferred)&lt;br&gt;reason: affinity"
+                style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;"
+                vertex="1" parent="lane-pick">
+          <mxGeometry x="492" y="490" width="200" height="80" as="geometry" />
+        </mxCell>
+
+        <mxCell id="pa-fallback" value="&lt;b&gt;过载降级 / 无键回落&lt;/b&gt;&lt;br&gt;AcquireLeast(endpoints)&lt;br&gt;reason: affinity-fallback / least-inflight"
+                style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;"
+                vertex="1" parent="lane-pick">
+          <mxGeometry x="255" y="490" width="215" height="80" as="geometry" />
+        </mxCell>
+
+        <mxCell id="pick-out" value="&lt;b&gt;决策输出与资源释放&lt;/b&gt;&lt;br&gt;写 X-Maas-Endpoint / Reason&lt;br&gt;defer ReleaseFn() (sync.Once)"
+                style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#0050ef;fontSize=12;"
+                vertex="1" parent="lane-pick">
+          <mxGeometry x="30" y="490" width="200" height="80" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e-in-rr" value=""
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=0.2;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;"
+                edge="1" source="pick-in" target="strat-rr" parent="lane-pick">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-in-li" value=""
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;"
+                edge="1" source="pick-in" target="strat-li" parent="lane-pick">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-in-pa" value=""
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=0.8;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;"
+                edge="1" source="pick-in" target="strat-pa" parent="lane-pick">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e-pa-dec" value=""
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.58;entryY=0;entryDx=0;entryDy=0;"
+                edge="1" source="strat-pa" target="dec-pa" parent="lane-pick">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e-dec-hit" value="否"
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;"
+                edge="1" source="dec-pa" target="pa-hit" parent="lane-pick">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e-dec-fb" value="是"
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;"
+                edge="1" source="dec-pa" target="pa-fallback" parent="lane-pick">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e-rr-out" value=""
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;"
+                edge="1" source="strat-rr" target="pick-out" parent="lane-pick">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e-li-out" value=""
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=0.25;exitY=1;exitDx=0;exitDy=0;entryX=0.75;entryY=0;entryDx=0;entryDy=0;"
+                edge="1" source="strat-li" target="pick-out" parent="lane-pick">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e-fb-out" value=""
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;"
+                edge="1" source="pa-fallback" target="pick-out" parent="lane-pick">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e-hit-out" value=""
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;"
+                edge="1" source="pa-hit" target="pick-out" parent="lane-pick">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="592" y="610" />
+              <mxPoint x="130" y="610" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <!-- CROSS-LANE CONNECTORS -->
+        <mxCell id="c-tbl-pick" value="无锁查表"
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=1;exitY=0.4;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;"
+                edge="1" source="cow-table" target="pick-in" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="470" y="455" />
+              <mxPoint x="470" y="162" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="c-trk-out" value="Acquire / Load / Release"
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1;endArrow=open;endFill=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;"
+                edge="1" source="tracker" target="pick-out" parent="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

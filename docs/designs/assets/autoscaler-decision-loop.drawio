@@ -1,0 +1,235 @@
+<mxfile host="Electron" modified="2026-12-08T08:16:00.000Z" version="26.0.0">
+  <diagram id="autoscaler-decision-loop" name="Autoscaler 闭环与状态机">
+    <mxGraphModel dx="1422" dy="820" grid="1" gridSize="10" guides="1"
+                  tooltips="1" connect="1" arrows="1" fold="1"
+                  page="1" pageScale="1" pageWidth="1280" pageHeight="800"
+                  math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- TITLE -->
+        <mxCell id="title" value="Autoscaler 弹性伸缩控制闭环与 Decide 状态机"
+                style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=18;fontStyle=1;"
+                vertex="1" parent="1">
+          <mxGeometry x="290" y="20" width="700" height="40" as="geometry" />
+        </mxCell>
+
+        <!-- TOP LANE: CONTROL LOOP -->
+        <mxCell id="lane-loop" value="周期控制闭环（cmd/autoscaler）"
+                style="swimlane;startSize=30;fillColor=#fff9e6;strokeColor=#d6b656;fontStyle=1;fontSize=13;"
+                vertex="1" parent="1">
+          <mxGeometry x="40" y="80" width="1200" height="160" as="geometry" />
+        </mxCell>
+
+        <mxCell id="ticker" value="&lt;b&gt;Ticker 周期驱动&lt;/b&gt;&lt;br&gt;默认 tick = 5s&lt;br&gt;单轮超时 4s"
+                style="ellipse;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;"
+                vertex="1" parent="lane-loop">
+          <mxGeometry x="20" y="50" width="160" height="80" as="geometry" />
+        </mxCell>
+
+        <mxCell id="read-cr" value="&lt;b&gt;1. 读取当前期望副本&lt;/b&gt;&lt;br&gt;Actuator.CurrentReplicas()&lt;br&gt;读 spec.serving.replicas"
+                style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;"
+                vertex="1" parent="lane-loop">
+          <mxGeometry x="220" y="50" width="210" height="80" as="geometry" />
+        </mxCell>
+
+        <mxCell id="query-prom" value="&lt;b&gt;2. 查询 Prometheus 信号&lt;/b&gt;&lt;br&gt;WaitingAvg ([30s] 均值) · Running&lt;br&gt;Actual = count(running 实例)"
+                style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=12;"
+                vertex="1" parent="lane-loop">
+          <mxGeometry x="470" y="50" width="270" height="80" as="geometry" />
+        </mxCell>
+
+        <mxCell id="decide-entry" value="&lt;b&gt;3. 状态机决策&lt;/b&gt;&lt;br&gt;Decide(cfg, st, sig, now)"
+                style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#0050ef;fontSize=12;"
+                vertex="1" parent="lane-loop">
+          <mxGeometry x="780" y="50" width="180" height="80" as="geometry" />
+        </mxCell>
+
+        <mxCell id="patch-cr" value="&lt;b&gt;4. Merge Patch CR&lt;/b&gt;&lt;br&gt;修改 replicas (±1)&lt;br&gt;写 autoscale-reason&lt;br&gt;(失败重试 3 次)"
+                style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;"
+                vertex="1" parent="lane-loop">
+          <mxGeometry x="1000" y="45" width="180" height="90" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e-t-r" value=""
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;"
+                edge="1" source="ticker" target="read-cr" parent="lane-loop">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-r-q" value=""
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;"
+                edge="1" source="read-cr" target="query-prom" parent="lane-loop">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-q-d" value=""
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;"
+                edge="1" source="query-prom" target="decide-entry" parent="lane-loop">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-d-p" value="Act=true"
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;"
+                edge="1" source="decide-entry" target="patch-cr" parent="lane-loop">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- BOTTOM LANE: DECIDE STATE MACHINE -->
+        <mxCell id="lane-fsm" value="Decide 状态机与防抖冷却保护（internal/autoscaler/decide.go）"
+                style="swimlane;startSize=30;fillColor=#eef5ff;strokeColor=#6c8ebf;fontStyle=1;fontSize=13;"
+                vertex="1" parent="1">
+          <mxGeometry x="40" y="290" width="1200" height="470" as="geometry" />
+        </mxCell>
+
+        <mxCell id="dec-hasdata" value="HasData == true？"
+                style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;fontStyle=1;"
+                vertex="1" parent="lane-fsm">
+          <mxGeometry x="30" y="55" width="190" height="85" as="geometry" />
+        </mxCell>
+
+        <mxCell id="hold-nodata" value="&lt;b&gt;Hold（无数据保护）&lt;/b&gt;&lt;br&gt;清零 upReaches 与 idleSince&lt;br&gt;保持 Current 不变"
+                style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=12;"
+                vertex="1" parent="lane-fsm">
+          <mxGeometry x="25" y="195" width="200" height="75" as="geometry" />
+        </mxCell>
+
+        <mxCell id="dec-wait" value="WaitingAvg &amp;gt;= UpThreshold？&lt;br&gt;(默认 4)"
+                style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;fontStyle=1;"
+                vertex="1" parent="lane-fsm">
+          <mxGeometry x="275" y="50" width="235" height="95" as="geometry" />
+        </mxCell>
+
+        <mxCell id="inc-up" value="&lt;b&gt;upReaches++&lt;/b&gt;&lt;br&gt;连续达标 &amp;gt;= UpSamples (2)？"
+                style="rhombus;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=12;"
+                vertex="1" parent="lane-fsm">
+          <mxGeometry x="560" y="50" width="215" height="95" as="geometry" />
+        </mxCell>
+
+        <mxCell id="guard-up" value="&lt;b&gt;扩容保护校验与执行（步进 +1）&lt;/b&gt;&lt;br&gt;1. Actual &amp;lt; Current（上次扩容未落地）→ Hold&lt;br&gt;2. Current &amp;gt;= Max（默认 2）→ Hold&lt;br&gt;3. 通过：Target = Current + 1，记 LastScaleUp，清 idleSince"
+                style="rounded=1;whiteSpace=wrap;html=1;align=left;spacingLeft=10;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;"
+                vertex="1" parent="lane-fsm">
+          <mxGeometry x="830" y="45" width="340" height="105" as="geometry" />
+        </mxCell>
+
+        <mxCell id="reset-up" value="&lt;b&gt;upReaches = 0&lt;/b&gt;&lt;br&gt;是否空闲：WaitingAvg == 0&lt;br&gt;&amp;amp;&amp;amp; Running &amp;lt;= IdleRunning (1)？"
+                style="rhombus;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;"
+                vertex="1" parent="lane-fsm">
+          <mxGeometry x="265" y="190" width="255" height="95" as="geometry" />
+        </mxCell>
+
+        <mxCell id="hold-busy" value="&lt;b&gt;Hold（Busy 状态）&lt;/b&gt;&lt;br&gt;清零 idleSince 计时"
+                style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;"
+                vertex="1" parent="lane-fsm">
+          <mxGeometry x="25" y="340" width="200" height="75" as="geometry" />
+        </mxCell>
+
+        <mxCell id="idle-win" value="&lt;b&gt;空闲窗口累计&lt;/b&gt;&lt;br&gt;首次记 idleSince = now&lt;br&gt;持续 &amp;gt;= DownWindow (5m)？"
+                style="rhombus;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;"
+                vertex="1" parent="lane-fsm">
+          <mxGeometry x="285" y="330" width="235" height="100" as="geometry" />
+        </mxCell>
+
+        <mxCell id="guard-down" value="&lt;b&gt;缩容保护校验与执行（步进 -1）&lt;/b&gt;&lt;br&gt;1. Current &amp;lt;= Min（默认 1）→ Hold&lt;br&gt;2. now - LastScaleUp &amp;lt; UpCooldown (5m) → Hold&lt;br&gt;3. 通过：Target = Current - 1，记 LastScaleDown，清 idleSince"
+                style="rounded=1;whiteSpace=wrap;html=1;align=left;spacingLeft=10;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;"
+                vertex="1" parent="lane-fsm">
+          <mxGeometry x="610" y="325" width="365" height="110" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e-hd-no" value="否"
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;"
+                edge="1" source="dec-hasdata" target="hold-nodata" parent="lane-fsm">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e-hd-yes" value="是"
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;"
+                edge="1" source="dec-hasdata" target="dec-wait" parent="lane-fsm">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e-w-up" value="是"
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;"
+                edge="1" source="dec-wait" target="inc-up" parent="lane-fsm">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e-up-g" value="是"
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;"
+                edge="1" source="inc-up" target="guard-up" parent="lane-fsm">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e-up-busy" value="否（防毛刺 Hold）"
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.8;entryY=0;entryDx=0;entryDy=0;"
+                edge="1" source="inc-up" target="hold-busy" parent="lane-fsm">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="668" y="305" />
+              <mxPoint x="185" y="305" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="e-w-rst" value="否"
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;"
+                edge="1" source="dec-wait" target="reset-up" parent="lane-fsm">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e-rst-busy" value="否"
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;"
+                edge="1" source="reset-up" target="hold-busy" parent="lane-fsm">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="245" y="238" />
+              <mxPoint x="245" y="305" />
+              <mxPoint x="125" y="305" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="e-rst-win" value="是"
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;"
+                edge="1" source="reset-up" target="idle-win" parent="lane-fsm">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e-win-g" value="满窗口"
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;"
+                edge="1" source="idle-win" target="guard-down" parent="lane-fsm">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- CROSS-LANE CONNECTORS -->
+        <mxCell id="c-entry-fsm" value="进入状态机"
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1;endArrow=open;endFill=0;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;"
+                edge="1" source="decide-entry" target="dec-hasdata" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="910" y="265" />
+              <mxPoint x="165" y="265" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="c-up-patch" value="Target = Current + 1"
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=0.85;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;"
+                edge="1" source="guard-up" target="patch-cr" parent="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="c-down-patch" value="Target = Current - 1"
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0.85;entryY=1;entryDx=0;entryDy=0;"
+                edge="1" source="guard-down" target="patch-cr" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1220" y="670" />
+              <mxPoint x="1220" y="265" />
+              <mxPoint x="1193" y="265" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
