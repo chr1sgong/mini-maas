@@ -14,7 +14,7 @@
 
 ## 2. 观测架构与数据流
 
-> 架构与导出闭环图：[observability-pipeline.drawio](../assets/observability-pipeline.drawio)（可使用 VS Code `hediet.vscode-drawio` 插件或 draw.io 打开查看）。
+![可观测性与压测归档闭环架构](../assets/observability-pipeline.png)
 
 ### 2.1 四层指标采集源
 

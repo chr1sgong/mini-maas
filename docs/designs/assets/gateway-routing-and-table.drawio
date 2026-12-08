@@ -148,7 +148,7 @@
         </mxCell>
 
         <mxCell id="e-dec-fb" value="是"
-                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;"
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;labelBackgroundColor=#eef5ff;endArrow=block;endFill=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;"
                 edge="1" source="dec-pa" target="pa-fallback" parent="lane-pick">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
@@ -160,7 +160,7 @@
         </mxCell>
 
         <mxCell id="e-li-out" value=""
-                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=0.25;exitY=1;exitDx=0;exitDy=0;entryX=0.75;entryY=0;entryDx=0;entryDy=0;"
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=0.2;exitY=1;exitDx=0;exitDy=0;entryX=0.8;entryY=0;entryDx=0;entryDy=0;"
                 edge="1" source="strat-li" target="pick-out" parent="lane-pick">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>

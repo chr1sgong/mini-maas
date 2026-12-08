@@ -38,7 +38,7 @@ Gateway 对外监听 `:8080` 提供 OpenAI 兼容 HTTP API，对内直接代理�
 
 ## 3. 动态路由表与并发计数器同步
 
-> 路由同步与调度图：[gateway-routing-and-table.drawio](assets/gateway-routing-and-table.drawio)（可使用 VS Code `hediet.vscode-drawio` 插件或 draw.io 打开查看）。
+![Gateway 动态路由表同步与实例调度策略](assets/gateway-routing-and-table.png)
 
 ### 3.1 Dynamic Informer 监听与启动同步屏障
 
@@ -56,7 +56,7 @@ Gateway 对外监听 `:8080` 提供 OpenAI 兼容 HTTP API，对内直接代理�
 
 ## 4. 请求处理流水线与限流结算模型
 
-> 流水线与结算图：[gateway-request-pipeline.drawio](assets/gateway-request-pipeline.drawio)（可使用 VS Code `hediet.vscode-drawio` 插件或 draw.io 打开查看）。
+![Gateway 请求处理流水线与 TPM 旁路结算架构](assets/gateway-request-pipeline.png)
 
 ### 4.1 中间件执行链路
 

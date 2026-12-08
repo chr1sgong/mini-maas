@@ -1,8 +1,8 @@
-<mxfile host="Electron" modified="2026-12-08T08:05:00.000Z" version="26.0.0">
+<mxfile host="Electron" modified="2026-12-08T08:45:00.000Z" version="26.0.0">
   <diagram id="kustomize-deploy-topology" name="Kustomize 部署分层与分发拓扑">
     <mxGraphModel dx="1422" dy="820" grid="1" gridSize="10" guides="1"
                   tooltips="1" connect="1" arrows="1" fold="1"
-                  page="1" pageScale="1" pageWidth="1260" pageHeight="780"
+                  page="1" pageScale="1" pageWidth="1320" pageHeight="780"
                   math="0" shadow="0">
       <root>
         <mxCell id="0" />
@@ -12,14 +12,14 @@
         <mxCell id="title" value="mini-maas Kustomize 部署分层与分发拓扑"
                 style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=18;fontStyle=1;"
                 vertex="1" parent="1">
-          <mxGeometry x="280" y="20" width="700" height="40" as="geometry" />
+          <mxGeometry x="310" y="20" width="700" height="40" as="geometry" />
         </mxCell>
 
         <!-- LANE 1: BUILD & SYNC -->
         <mxCell id="lane-build" value="构建与产物同步 (Makefile / CI)"
                 style="swimlane;startSize=30;fillColor=#f5f5f5;strokeColor=#666666;fontStyle=1;fontSize=13;"
                 vertex="1" parent="1">
-          <mxGeometry x="40" y="80" width="300" height="650" as="geometry" />
+          <mxGeometry x="40" y="80" width="300" height="640" as="geometry" />
         </mxCell>
 
         <mxCell id="src-crd" value="&lt;b&gt;CRD 生成与同步&lt;/b&gt;&lt;br&gt;operator/api/v1alpha1/model_types.go&lt;br&gt;make sync-crd（CI 校验无漂移）"
@@ -37,13 +37,13 @@
         <mxCell id="import-k3s" value="&lt;b&gt;本地 k3s 容器导入&lt;/b&gt;&lt;br&gt;docker save | k3s ctr images import -&lt;br&gt;（零外部镜像仓库依赖）"
                 style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=12;"
                 vertex="1" parent="lane-build">
-          <mxGeometry x="25" y="350" width="250" height="95" as="geometry" />
+          <mxGeometry x="25" y="345" width="250" height="95" as="geometry" />
         </mxCell>
 
         <mxCell id="import-kind" value="&lt;b&gt;CI Kind 集群加载&lt;/b&gt;&lt;br&gt;kind load docker-image&lt;br&gt;（GitHub Actions e2e-kind）"
                 style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;"
                 vertex="1" parent="lane-build">
-          <mxGeometry x="25" y="500" width="250" height="95" as="geometry" />
+          <mxGeometry x="25" y="495" width="250" height="95" as="geometry" />
         </mxCell>
 
         <mxCell id="e-img-k3s" value=""
@@ -58,7 +58,7 @@
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
               <mxPoint x="10" y="245" />
-              <mxPoint x="10" y="548" />
+              <mxPoint x="10" y="543" />
             </Array>
           </mxGeometry>
         </mxCell>
@@ -67,7 +67,7 @@
         <mxCell id="lane-base" value="deploy/base/ 公共底座"
                 style="swimlane;startSize=30;fillColor=#eef5ff;strokeColor=#6c8ebf;fontStyle=1;fontSize=13;"
                 vertex="1" parent="1">
-          <mxGeometry x="410" y="80" width="380" height="650" as="geometry" />
+          <mxGeometry x="420" y="80" width="380" height="640" as="geometry" />
         </mxCell>
 
         <mxCell id="b-ns" value="&lt;b&gt;namespace/&lt;/b&gt;&lt;br&gt;Namespace: mini-maas"
@@ -104,7 +104,7 @@
         <mxCell id="lane-overlays" value="deploy/overlays/ 环境编排"
                 style="swimlane;startSize=30;fillColor=#fff9e6;strokeColor=#d6b656;fontStyle=1;fontSize=13;"
                 vertex="1" parent="1">
-          <mxGeometry x="860" y="80" width="360" height="650" as="geometry" />
+          <mxGeometry x="920" y="80" width="360" height="640" as="geometry" />
         </mxCell>
 
         <mxCell id="ov-mock" value="&lt;b&gt;overlays/dev-mock/&lt;/b&gt;&lt;br&gt;无卡联调与 CI E2E（make dev-up-mock）&lt;br&gt;────────────────────&lt;br&gt;• 组合: namespace + operator + gateway&lt;br&gt;• 替换 ConfigMap: gateway-e2e.json&lt;br&gt;• 模型: qwen2-5-7b / qwen2-5-3b (engine: mock)"
@@ -121,65 +121,66 @@
 
         <!-- CROSS-LANE CONNECTORS -->
         <mxCell id="c-crd" value="同步 CRD"
-                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.3;entryDx=0;entryDy=0;"
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.3;entryDx=0;entryDy=0;"
                 edge="1" source="src-crd" target="b-op" parent="1">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
 
         <mxCell id="c-k3s-base" value="本地镜像就绪"
-                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1;endArrow=open;endFill=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;"
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;labelBackgroundColor=#ffffff;dashed=1;endArrow=open;endFill=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;"
                 edge="1" source="import-k3s" target="b-gw" parent="1">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="370" y="478" />
-              <mxPoint x="370" y="375" />
+              <mxPoint x="380" y="472" />
+              <mxPoint x="380" y="375" />
             </Array>
           </mxGeometry>
         </mxCell>
 
         <mxCell id="c-kind-mock" value="CI 加载镜像"
-                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1;endArrow=open;endFill=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.75;entryDx=0;entryDy=0;"
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;labelBackgroundColor=#ffffff;dashed=1;endArrow=open;endFill=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;"
                 edge="1" source="import-kind" target="ov-mock" parent="1">
-          <mxGeometry relative="1" as="geometry">
+          <mxGeometry x="0.1" relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="375" y="628" />
-              <mxPoint x="375" y="750" />
-              <mxPoint x="820" y="750" />
-              <mxPoint x="820" y="305" />
+              <mxPoint x="380" y="622" />
+              <mxPoint x="380" y="745" />
+              <mxPoint x="855" y="745" />
+              <mxPoint x="855" y="395" />
+              <mxPoint x="1100" y="395" />
             </Array>
           </mxGeometry>
         </mxCell>
 
         <mxCell id="c-op-mock" value="引入"
-                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.45;entryDx=0;entryDy=0;"
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.45;entryDx=0;entryDy=0;"
                 edge="1" source="b-op" target="ov-mock" parent="1">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
 
         <mxCell id="c-gw-mock" value="引入 + 覆盖配置"
-                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=1;exitY=0.25;exitDx=0;exitDy=0;entryX=0;entryY=0.6;entryDx=0;entryDy=0;"
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;exitX=1;exitY=0.25;exitDx=0;exitDy=0;entryX=0;entryY=0.65;entryDx=0;entryDy=0;"
                 edge="1" source="b-gw" target="ov-mock" parent="1">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="805" y="352" />
-              <mxPoint x="805" y="272" />
+              <mxPoint x="840" y="352" />
+              <mxPoint x="840" y="283" />
             </Array>
           </mxGeometry>
         </mxCell>
 
         <mxCell id="c-gw-gpu" value="引入"
-                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=1;exitY=0.75;exitDx=0;exitDy=0;entryX=0;entryY=0.2;entryDx=0;entryDy=0;"
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;exitX=1;exitY=0.75;exitDx=0;exitDy=0;entryX=0;entryY=0.2;entryDx=0;entryDy=0;"
                 edge="1" source="b-gw" target="ov-gpu" parent="1">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="830" y="398" />
-              <mxPoint x="830" y="470" />
+              <mxPoint x="875" y="398" />
+              <mxPoint x="875" y="470" />
             </Array>
           </mxGeometry>
         </mxCell>
 
         <mxCell id="c-obs-gpu" value="引入"
-                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.7;entryDx=0;entryDy=0;"
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.7;entryDx=0;entryDy=0;"
                 edge="1" source="b-obs" target="ov-gpu" parent="1">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>

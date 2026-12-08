@@ -55,7 +55,7 @@ CRD 在 OpenAPI v3 Schema 与 Kubernetes CEL（`x-kubernetes-validations`）层�
 
 ## 3. `maas-operator` 调谐模型
 
-> 调谐流程图：[operator-reconcile-flow.drawio](assets/operator-reconcile-flow.drawio)（可使用 VS Code `hediet.vscode-drawio` 插件或 draw.io 打开查看）。
+![ModelReconciler 调谐流程与双引擎映射](assets/operator-reconcile-flow.png)
 
 ### 3.1 Watch 触发与级联关系
 
@@ -105,7 +105,7 @@ Operator 在创建或更新子资源时调用 `controllerutil.SetControllerRefer
 
 ## 4. 部署架构与 Kustomize 分层
 
-> 部署拓扑图：[kustomize-deploy-topology.drawio](assets/kustomize-deploy-topology.drawio)（可使用 VS Code `hediet.vscode-drawio` 插件或 draw.io 打开查看）。
+![Kustomize 部署分层与分发拓扑](assets/kustomize-deploy-topology.png)
 
 ### 4.1 `deploy/` 目录分层职责
 

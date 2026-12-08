@@ -134,29 +134,29 @@
 
         <!-- CROSS-LANE CONNECTORS -->
         <mxCell id="c-gw-prom" value="15s"
-                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1;endArrow=open;endFill=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.25;entryDx=0;entryDy=0;"
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;labelBackgroundColor=#ffffff;dashed=1;endArrow=open;endFill=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.25;entryDx=0;entryDy=0;"
                 edge="1" source="src-gw" target="prom" parent="1">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="405" y="180" />
-              <mxPoint x="405" y="322" />
+              <mxPoint x="395" y="180" />
+              <mxPoint x="395" y="322" />
             </Array>
           </mxGeometry>
         </mxCell>
 
         <mxCell id="c-vllm-prom" value="5s"
-                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1;endArrow=open;endFill=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;"
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;labelBackgroundColor=#ffffff;dashed=1;endArrow=open;endFill=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;"
                 edge="1" source="src-vllm" target="prom" parent="1">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
 
         <mxCell id="c-dcgm-prom" value="15s"
-                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1;endArrow=open;endFill=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.75;entryDx=0;entryDy=0;"
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;labelBackgroundColor=#ffffff;dashed=1;endArrow=open;endFill=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.75;entryDx=0;entryDy=0;"
                 edge="1" source="src-dcgm" target="prom" parent="1">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="405" y="455" />
-              <mxPoint x="405" y="398" />
+              <mxPoint x="415" y="455" />
+              <mxPoint x="415" y="398" />
             </Array>
           </mxGeometry>
         </mxCell>

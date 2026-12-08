@@ -1,8 +1,8 @@
-<mxfile host="Electron" modified="2026-12-08T08:05:00.000Z" version="26.0.0">
+<mxfile host="Electron" modified="2026-12-08T08:45:00.000Z" version="26.0.0">
   <diagram id="operator-reconcile-flow" name="ModelReconciler 调谐流程">
     <mxGraphModel dx="1422" dy="850" grid="1" gridSize="10" guides="1"
                   tooltips="1" connect="1" arrows="1" fold="1"
-                  page="1" pageScale="1" pageWidth="1240" pageHeight="820"
+                  page="1" pageScale="1" pageWidth="1260" pageHeight="820"
                   math="0" shadow="0">
       <root>
         <mxCell id="0" />
@@ -12,7 +12,7 @@
         <mxCell id="title" value="ModelReconciler 调谐流程与双引擎映射"
                 style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=18;fontStyle=1;"
                 vertex="1" parent="1">
-          <mxGeometry x="270" y="20" width="700" height="40" as="geometry" />
+          <mxGeometry x="280" y="20" width="700" height="40" as="geometry" />
         </mxCell>
 
         <!-- ENTRY & ENGINE BRANCH -->
@@ -46,47 +46,47 @@
           <mxGeometry x="50" y="590" width="290" height="120" as="geometry" />
         </mxCell>
 
-        <!-- RECONCILE STEPS -->
+        <!-- RECONCILE STEPS (ALL CENTERED AT x=635) -->
         <mxCell id="step-deploy" value="&lt;b&gt;3. CreateOrUpdate Deployment&lt;/b&gt;&lt;br&gt;命名: &amp;lt;engine&amp;gt;-&amp;lt;model.Name&amp;gt;&lt;br&gt;注入 Pod scrape 注解与 SetControllerReference"
                 style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;"
                 vertex="1" parent="1">
-          <mxGeometry x="450" y="180" width="330" height="80" as="geometry" />
+          <mxGeometry x="470" y="180" width="330" height="80" as="geometry" />
         </mxCell>
 
         <mxCell id="step-svc" value="&lt;b&gt;4. CreateOrUpdate Service&lt;/b&gt;&lt;br&gt;命名: 点号转横线（兼容 RFC 1123 label）&lt;br&gt;端口 8000 → http, SetControllerReference"
                 style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;"
                 vertex="1" parent="1">
-          <mxGeometry x="450" y="300" width="330" height="80" as="geometry" />
+          <mxGeometry x="470" y="300" width="330" height="80" as="geometry" />
         </mxCell>
 
         <mxCell id="step-collect" value="&lt;b&gt;5. 推导 Phase 与收集 Ready Endpoints&lt;/b&gt;&lt;br&gt;• derivePhase: ObservedGen=0→Pending / Available→Ready / 其余→Creating&lt;br&gt;• collectReadyEndpoints: 过滤非 Deleting + Running + Ready + 有 PodIP&lt;br&gt;• 拼接 PodIP:8000 并按字典序排序"
                 style="rounded=1;whiteSpace=wrap;html=1;align=left;spacingLeft=10;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=12;"
                 vertex="1" parent="1">
-          <mxGeometry x="450" y="420" width="390" height="100" as="geometry" />
+          <mxGeometry x="435" y="420" width="400" height="100" as="geometry" />
         </mxCell>
 
         <mxCell id="dec-diff" value="6. Phase 或 Endpoints&lt;br&gt;是否发生变化？"
                 style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;fontStyle=1;"
                 vertex="1" parent="1">
-          <mxGeometry x="490" y="560" width="250" height="90" as="geometry" />
+          <mxGeometry x="510" y="560" width="250" height="90" as="geometry" />
         </mxCell>
 
         <mxCell id="update-status" value="&lt;b&gt;r.Status().Update(model)&lt;/b&gt;&lt;br&gt;仅更新 status 子资源，触发 Gateway Watch"
                 style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;"
                 vertex="1" parent="1">
-          <mxGeometry x="860" y="575" width="310" height="60" as="geometry" />
+          <mxGeometry x="880" y="575" width="310" height="60" as="geometry" />
         </mxCell>
 
         <mxCell id="end-done" value="&lt;b&gt;结束本轮 Reconcile&lt;/b&gt;&lt;br&gt;(等待下次 Watch 事件)"
                 style="ellipse;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;"
                 vertex="1" parent="1">
-          <mxGeometry x="515" y="700" width="200" height="60" as="geometry" />
+          <mxGeometry x="535" y="700" width="200" height="60" as="geometry" />
         </mxCell>
 
         <mxCell id="note-design" value="&lt;b&gt;幂等与状态收敛设计要点&lt;/b&gt;&lt;br&gt;• mutateFn 仅覆盖受控字段，避免与默认字段冲突&lt;br&gt;• Endpoints 排序+diff 避免无意义写入造成死循环&lt;br&gt;• Prometheus 注解写 Pod 模板而非 Deployment&lt;br&gt;• 独立 status 子资源隔离 spec 与 status 权限"
                 style="shape=note;whiteSpace=wrap;html=1;folded=1;align=left;spacingLeft=10;fontSize=12;fillColor=#fffacd;strokeColor=#aaaaaa;"
                 vertex="1" parent="1">
-          <mxGeometry x="860" y="180" width="320" height="140" as="geometry" />
+          <mxGeometry x="880" y="180" width="320" height="140" as="geometry" />
         </mxCell>
 
         <!-- CONNECTORS -->
@@ -103,13 +103,13 @@
         </mxCell>
 
         <mxCell id="e3" value="vllm"
-                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;"
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;"
                 edge="1" source="dec-engine" target="branch-vllm" parent="1">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
 
         <mxCell id="e4" value="mock"
-                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;"
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;"
                 edge="1" source="dec-engine" target="branch-mock" parent="1">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
@@ -120,12 +120,12 @@
         </mxCell>
 
         <mxCell id="e5" value="buildDeployment"
-                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=1;exitY=0.3;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;"
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;exitX=1;exitY=0.3;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;"
                 edge="1" source="branch-vllm" target="step-deploy" parent="1">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="390" y="452" />
-              <mxPoint x="390" y="220" />
+              <mxPoint x="405" y="452" />
+              <mxPoint x="405" y="220" />
             </Array>
           </mxGeometry>
         </mxCell>
@@ -135,8 +135,8 @@
                 edge="1" source="branch-mock" target="step-deploy" parent="1">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="390" y="650" />
-              <mxPoint x="390" y="220" />
+              <mxPoint x="405" y="650" />
+              <mxPoint x="405" y="220" />
             </Array>
           </mxGeometry>
         </mxCell>
@@ -148,25 +148,25 @@
         </mxCell>
 
         <mxCell id="e8" value=""
-                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.42;entryY=0;entryDx=0;entryDy=0;"
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;"
                 edge="1" source="step-svc" target="step-collect" parent="1">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
 
         <mxCell id="e9" value=""
-                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;exitX=0.42;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;"
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;"
                 edge="1" source="step-collect" target="dec-diff" parent="1">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
 
         <mxCell id="e10" value="是"
-                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;"
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;"
                 edge="1" source="dec-diff" target="update-status" parent="1">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
 
         <mxCell id="e11" value="否（幂等跳过）"
-                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;"
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;"
                 edge="1" source="dec-diff" target="end-done" parent="1">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>

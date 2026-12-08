@@ -16,7 +16,7 @@
 
 ## 2. 控制闭环与核心参数
 
-> 闭环与状态机图：[autoscaler-decision-loop.drawio](assets/autoscaler-decision-loop.drawio)（可使用 VS Code `hediet.vscode-drawio` 插件或 draw.io 打开查看）。
+![Autoscaler 弹性伸缩控制闭环与 Decide 状态机](assets/autoscaler-decision-loop.png)
 
 Autoscaler 按固定周期（默认 `-tick=5s`，单次控制循环超时 `4s`）驱动以下四步闭环：
 

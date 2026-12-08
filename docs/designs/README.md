@@ -25,7 +25,7 @@
 
 平台在逻辑上划分为 **控制面（Control Plane）**、**数据面（Data Plane）** 和 **观测与压测面（Observability & Benchmarking）** 三个平面；在集群部署上分布在 `mini-maas` 与 `observability` 两个命名空间中。
 
-> 架构图：[platform-architecture.drawio](assets/platform-architecture.drawio)（可在 VS Code 中安装 `hediet.vscode-drawio` 插件或使用 draw.io 打开查看与编辑）。
+![平台总体架构](assets/platform-architecture.png)
 
 ### 组件职责总表
 
@@ -44,7 +44,7 @@
 
 ### 3.1 模型生命周期与路由同步链路
 
-> 时序图：[model-lifecycle-sequence.drawio](assets/model-lifecycle-sequence.drawio)（可在 VS Code 中安装 `hediet.vscode-drawio` 插件或使用 draw.io 打开查看与编辑）。
+![模型生命周期与路由同步时序](assets/model-lifecycle-sequence.png)
 
 1. **声明下发**：集群管理员或 `autoscaler` 创建/更新 `Model` CR（含期望副本数、引擎配置与镜像版本）。
 2. **工作负载调谐**：`maas-operator` 收到 Reconcile 事件后，以 `OwnerReference` 幂等创建或更新对应的 `Deployment` 与 `Service`。
