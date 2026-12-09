@@ -1,0 +1,225 @@
+<mxfile host="Electron" modified="2026-12-08T08:45:00.000Z" version="26.0.0">
+  <diagram id="platform-architecture" name="mini-maas 平台总体架构">
+    <mxGraphModel dx="1422" dy="900" grid="1" gridSize="10" guides="1"
+                  tooltips="1" connect="1" arrows="1" fold="1"
+                  page="1" pageScale="1" pageWidth="1400" pageHeight="880"
+                  math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- TITLE -->
+        <mxCell id="title" value="mini-maas 平台总体架构（三平面视图）"
+                style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=18;fontStyle=1;"
+                vertex="1" parent="1">
+          <mxGeometry x="350" y="20" width="700" height="40" as="geometry" />
+        </mxCell>
+
+        <!-- EXTERNAL CLIENT -->
+        <mxCell id="client" value="&lt;b&gt;Client / bench.py&lt;/b&gt;&lt;br&gt;OpenAI SDK / 压测客户端"
+                style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;"
+                vertex="1" parent="1">
+          <mxGeometry x="100" y="75" width="220" height="60" as="geometry" />
+        </mxCell>
+
+        <!-- NAMESPACE: mini-maas -->
+        <mxCell id="ns-maas" value="Namespace: mini-maas"
+                style="swimlane;startSize=30;fillColor=#f5f5f5;strokeColor=#666666;fontStyle=1;fontSize=13;"
+                vertex="1" parent="1">
+          <mxGeometry x="40" y="190" width="780" height="660" as="geometry" />
+        </mxCell>
+
+        <!-- DATA PLANE -->
+        <mxCell id="dp-lane" value="数据面 (Data Plane)"
+                style="swimlane;startSize=30;fillColor=#eef5ff;strokeColor=#6c8ebf;fontStyle=1;fontSize=12;"
+                vertex="1" parent="ns-maas">
+          <mxGeometry x="20" y="50" width="740" height="270" as="geometry" />
+        </mxCell>
+
+        <mxCell id="gw" value="&lt;b&gt;Gateway (:8080)&lt;/b&gt;&lt;br&gt;Auth / RateLimit / Metering&lt;br&gt;Router (RR / LeastInflight / Prefix)"
+                style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#0050ef;fontSize=12;"
+                vertex="1" parent="dp-lane">
+          <mxGeometry x="40" y="60" width="220" height="120" as="geometry" />
+        </mxCell>
+
+        <mxCell id="eng1" value="&lt;b&gt;vLLM / fake-vllm Pod 1 (:8000)&lt;/b&gt;&lt;br&gt;/v1/chat/completions · /health · /metrics"
+                style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;"
+                vertex="1" parent="dp-lane">
+          <mxGeometry x="420" y="45" width="280" height="70" as="geometry" />
+        </mxCell>
+
+        <mxCell id="eng2" value="&lt;b&gt;vLLM / fake-vllm Pod N (:8000)&lt;/b&gt;&lt;br&gt;/v1/chat/completions · /health · /metrics"
+                style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;"
+                vertex="1" parent="dp-lane">
+          <mxGeometry x="420" y="155" width="280" height="70" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e-gw-eng1" value="HTTP / SSE"
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;labelBackgroundColor=#eef5ff;endArrow=block;endFill=1;exitX=1;exitY=0.35;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;"
+                edge="1" source="gw" target="eng1" parent="dp-lane">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e-gw-eng2" value="HTTP / SSE"
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;labelBackgroundColor=#eef5ff;endArrow=block;endFill=1;exitX=1;exitY=0.75;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;"
+                edge="1" source="gw" target="eng2" parent="dp-lane">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- CONTROL PLANE -->
+        <mxCell id="cp-lane" value="控制面 (Control Plane)"
+                style="swimlane;startSize=30;fillColor=#fff9e6;strokeColor=#d6b656;fontStyle=1;fontSize=12;"
+                vertex="1" parent="ns-maas">
+          <mxGeometry x="20" y="370" width="740" height="270" as="geometry" />
+        </mxCell>
+
+        <mxCell id="k8s-api" value="&lt;b&gt;Kubernetes API Server&lt;/b&gt;&lt;br&gt;Model CR (maas.chr1sgong.io/v1alpha1)&lt;br&gt;spec.serving.replicas / status.endpoints"
+                style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;"
+                vertex="1" parent="cp-lane">
+          <mxGeometry x="30" y="75" width="240" height="90" as="geometry" />
+        </mxCell>
+
+        <mxCell id="operator" value="&lt;b&gt;maas-operator&lt;/b&gt;&lt;br&gt;Reconcile Deployment / Service / Status"
+                style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;"
+                vertex="1" parent="cp-lane">
+          <mxGeometry x="420" y="45" width="280" height="70" as="geometry" />
+        </mxCell>
+
+        <mxCell id="autoscaler" value="&lt;b&gt;autoscaler&lt;/b&gt;&lt;br&gt;步进决策 (±1) · 防抖与冷却"
+                style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=12;"
+                vertex="1" parent="cp-lane">
+          <mxGeometry x="420" y="155" width="280" height="70" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e-op-api" value="Watch / Update Status"
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;labelBackgroundColor=#fff9e6;endArrow=block;endFill=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.3;entryDx=0;entryDy=0;"
+                edge="1" source="operator" target="k8s-api" parent="cp-lane">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e-as-api" value="Patch replicas"
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;labelBackgroundColor=#fff9e6;endArrow=block;endFill=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.75;entryDx=0;entryDy=0;"
+                edge="1" source="autoscaler" target="k8s-api" parent="cp-lane">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- NAMESPACE: observability -->
+        <mxCell id="ns-obs" value="Namespace: observability"
+                style="swimlane;startSize=30;fillColor=#f5eef8;strokeColor=#9673a6;fontStyle=1;fontSize=13;"
+                vertex="1" parent="1">
+          <mxGeometry x="960" y="190" width="310" height="490" as="geometry" />
+        </mxCell>
+
+        <mxCell id="grafana" value="&lt;b&gt;Grafana (:3000)&lt;/b&gt;&lt;br&gt;maas-overview 监控看板"
+                style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=12;"
+                vertex="1" parent="ns-obs">
+          <mxGeometry x="25" y="50" width="260" height="70" as="geometry" />
+        </mxCell>
+
+        <mxCell id="prom" value="&lt;b&gt;Prometheus (:9090)&lt;/b&gt;&lt;br&gt;Scrape vllm (5s) / gateway (15s) / dcgm"
+                style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=12;"
+                vertex="1" parent="ns-obs">
+          <mxGeometry x="25" y="190" width="260" height="90" as="geometry" />
+        </mxCell>
+
+        <mxCell id="dcgm" value="&lt;b&gt;dcgm-exporter&lt;/b&gt;&lt;br&gt;GPU 显存 / 利用率 / 功耗指标"
+                style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=12;"
+                vertex="1" parent="ns-obs">
+          <mxGeometry x="25" y="360" width="260" height="70" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e-prom-graf" value="PromQL 查询"
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;labelBackgroundColor=#f5eef8;endArrow=block;endFill=1;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;"
+                edge="1" source="prom" target="grafana" parent="ns-obs">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e-dcgm-prom" value="/metrics"
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;labelBackgroundColor=#f5eef8;dashed=1;endArrow=open;endFill=0;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;"
+                edge="1" source="dcgm" target="prom" parent="ns-obs">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- BENCHMARKING / EXPORT CLI (OUTSIDE CLUSTER) -->
+        <mxCell id="bench-pipe" value="&lt;b&gt;压测与实验归档工具链 (集群外 CLI)&lt;/b&gt;&lt;br&gt;bench.py → export_run.py → render_charts.py"
+                style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;"
+                vertex="1" parent="1">
+          <mxGeometry x="960" y="730" width="310" height="120" as="geometry" />
+        </mxCell>
+
+        <!-- CROSS-TIER / CROSS-NAMESPACE CONNECTORS -->
+        <mxCell id="e-client-gw" value="OpenAI API (/v1/chat/completions)"
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;strokeWidth=2;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;"
+                edge="1" source="client" target="gw" parent="1">
+          <mxGeometry x="-0.45" relative="1" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="e-api-gw" value="Informer Watch status.endpoints"
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;labelBackgroundColor=#f5f5f5;endArrow=block;endFill=1;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;"
+                edge="1" source="k8s-api" target="gw" parent="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e-op-eng2" value="管理 Deployment / Service"
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;labelBackgroundColor=#f5f5f5;dashed=1;endArrow=open;endFill=0;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;"
+                edge="1" source="operator" target="eng2" parent="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e-gw-prom" value="Gateway /metrics (15s)"
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;labelBackgroundColor=#ffffff;dashed=1;endArrow=open;endFill=0;strokeColor=#666666;exitX=0.8;exitY=0;exitDx=0;exitDy=0;entryX=0;entryY=0.2;entryDx=0;entryDy=0;"
+                edge="1" source="gw" target="prom" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="276" y="158" />
+              <mxPoint x="875" y="158" />
+              <mxPoint x="875" y="398" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="e-eng1-prom" value="vLLM /metrics (5s)"
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;labelBackgroundColor=#ffffff;dashed=1;endArrow=open;endFill=0;strokeColor=#666666;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.45;entryDx=0;entryDy=0;"
+                edge="1" source="eng1" target="prom" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="895" y="320" />
+              <mxPoint x="895" y="420" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="e-eng2-prom" value="/metrics"
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;labelBackgroundColor=#ffffff;dashed=1;endArrow=open;endFill=0;strokeColor=#666666;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.6;entryDx=0;entryDy=0;"
+                edge="1" source="eng2" target="prom" parent="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e-prom-as" value="PromQL (waiting / running / actual)"
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;labelBackgroundColor=#ffffff;endArrow=block;endFill=1;exitX=0;exitY=0.85;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;"
+                edge="1" source="prom" target="autoscaler" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="890" y="456" />
+              <mxPoint x="890" y="750" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="e-prom-bench" value="导出 CSV / summary.json"
+                style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;labelBackgroundColor=#ffffff;dashed=1;endArrow=open;endFill=0;strokeColor=#666666;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;"
+                edge="1" source="prom" target="bench-pipe" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1335" y="425" />
+              <mxPoint x="1335" y="790" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

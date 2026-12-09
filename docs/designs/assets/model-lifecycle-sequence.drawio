@@ -1,0 +1,212 @@
+<mxfile host="Electron" modified="2026-12-08T07:35:00.000Z" version="26.0.0">
+  <diagram id="model-lifecycle-sequence" name="模型生命周期与路由同步时序">
+    <mxGraphModel dx="1422" dy="762" grid="1" gridSize="10" guides="1"
+                  tooltips="1" connect="1" arrows="1" fold="1"
+                  page="1" pageScale="1" pageWidth="1340" pageHeight="760"
+                  math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- TITLE -->
+        <mxCell id="title" value="模型生命周期与 Gateway 路由表同步时序"
+                style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=18;fontStyle=1;"
+                vertex="1" parent="1">
+          <mxGeometry x="320" y="20" width="600" height="40" as="geometry" />
+        </mxCell>
+
+        <!-- PARTICIPANTS -->
+        <mxCell id="p-user" value="&lt;b&gt;集群管理员 / Autoscaler&lt;/b&gt;"
+                style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;"
+                vertex="1" parent="1">
+          <mxGeometry x="40" y="80" width="160" height="60" as="geometry" />
+        </mxCell>
+
+        <mxCell id="p-api" value="&lt;b&gt;K8s API Server&lt;/b&gt;&lt;br&gt;(Model CR)"
+                style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;"
+                vertex="1" parent="1">
+          <mxGeometry x="280" y="80" width="160" height="60" as="geometry" />
+        </mxCell>
+
+        <mxCell id="p-op" value="&lt;b&gt;maas-operator&lt;/b&gt;&lt;br&gt;(ModelReconciler)"
+                style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;"
+                vertex="1" parent="1">
+          <mxGeometry x="520" y="80" width="160" height="60" as="geometry" />
+        </mxCell>
+
+        <mxCell id="p-pod" value="&lt;b&gt;Engine Pod&lt;/b&gt;&lt;br&gt;(:8000)"
+                style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;"
+                vertex="1" parent="1">
+          <mxGeometry x="760" y="80" width="160" height="60" as="geometry" />
+        </mxCell>
+
+        <mxCell id="p-gw" value="&lt;b&gt;Gateway&lt;/b&gt;&lt;br&gt;(Dynamic Informer)"
+                style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#0050ef;fontSize=12;"
+                vertex="1" parent="1">
+          <mxGeometry x="1000" y="80" width="160" height="60" as="geometry" />
+        </mxCell>
+
+        <!-- LIFELINES -->
+        <mxCell id="lif-user" value=""
+                style="edgeStyle=none;dashed=1;endArrow=none;strokeColor=#666666;"
+                edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="120" y="140" as="sourcePoint" />
+            <mxPoint x="120" y="710" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="lif-api" value=""
+                style="edgeStyle=none;dashed=1;endArrow=none;strokeColor=#666666;"
+                edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="360" y="140" as="sourcePoint" />
+            <mxPoint x="360" y="710" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="lif-op" value=""
+                style="edgeStyle=none;dashed=1;endArrow=none;strokeColor=#666666;"
+                edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="600" y="140" as="sourcePoint" />
+            <mxPoint x="600" y="710" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="lif-pod" value=""
+                style="edgeStyle=none;dashed=1;endArrow=none;strokeColor=#666666;"
+                edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="840" y="140" as="sourcePoint" />
+            <mxPoint x="840" y="710" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="lif-gw" value=""
+                style="edgeStyle=none;dashed=1;endArrow=none;strokeColor=#666666;"
+                edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1080" y="140" as="sourcePoint" />
+            <mxPoint x="1080" y="710" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+
+        <!-- ACTIVATION BOXES -->
+        <mxCell id="act-user" value=""
+                style="fillColor=#dae8fc;strokeColor=#6c8ebf;"
+                vertex="1" parent="1">
+          <mxGeometry x="110" y="170" width="20" height="60" as="geometry" />
+        </mxCell>
+
+        <mxCell id="act-api1" value=""
+                style="fillColor=#fff2cc;strokeColor=#d6b656;"
+                vertex="1" parent="1">
+          <mxGeometry x="350" y="180" width="20" height="90" as="geometry" />
+        </mxCell>
+
+        <mxCell id="act-op" value=""
+                style="fillColor=#fff2cc;strokeColor=#d6b656;"
+                vertex="1" parent="1">
+          <mxGeometry x="590" y="240" width="20" height="270" as="geometry" />
+        </mxCell>
+
+        <mxCell id="act-pod" value=""
+                style="fillColor=#d5e8d4;strokeColor=#82b366;"
+                vertex="1" parent="1">
+          <mxGeometry x="830" y="340" width="20" height="90" as="geometry" />
+        </mxCell>
+
+        <mxCell id="act-api2" value=""
+                style="fillColor=#fff2cc;strokeColor=#d6b656;"
+                vertex="1" parent="1">
+          <mxGeometry x="350" y="480" width="20" height="100" as="geometry" />
+        </mxCell>
+
+        <mxCell id="act-gw" value=""
+                style="fillColor=#dae8fc;strokeColor=#0050ef;"
+                vertex="1" parent="1">
+          <mxGeometry x="1070" y="550" width="20" height="130" as="geometry" />
+        </mxCell>
+
+        <!-- MESSAGES -->
+        <mxCell id="m1" value="1: Apply / Patch Model CR"
+                style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;endFill=1;"
+                edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="130" y="200" as="sourcePoint" />
+            <mxPoint x="350" y="200" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="m2" value="2: Reconcile 事件"
+                style="edgeStyle=orthogonalEdgeStyle;html=1;dashed=1;endArrow=open;endFill=0;"
+                edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="370" y="250" as="sourcePoint" />
+            <mxPoint x="590" y="250" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="m3" value="3: CreateOrUpdate Deployment &amp; Service (OwnerRef)"
+                style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;endFill=1;"
+                edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="590" y="300" as="sourcePoint" />
+            <mxPoint x="370" y="300" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="m4" value="4: 调度并启动容器 (/health 就绪探针)"
+                style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;endFill=1;"
+                edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="370" y="360" as="sourcePoint" />
+            <mxPoint x="830" y="360" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="m5" value="5: Pod Running &amp; Ready"
+                style="edgeStyle=orthogonalEdgeStyle;html=1;dashed=1;endArrow=open;endFill=0;"
+                edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="830" y="420" as="sourcePoint" />
+            <mxPoint x="610" y="420" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="m6" value="6: List Ready Pods &amp; Update Model.status (Phase, Endpoints)"
+                style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;endFill=1;"
+                edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="590" y="490" as="sourcePoint" />
+            <mxPoint x="370" y="490" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="m7" value="7: Watch 更新事件 (status.endpoints)"
+                style="edgeStyle=orthogonalEdgeStyle;html=1;dashed=1;endArrow=open;endFill=0;"
+                edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="370" y="560" as="sourcePoint" />
+            <mxPoint x="1070" y="560" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="m8" value="8: 原子替换内存路由表&lt;br&gt;清理下线端点 inflight 计数"
+                style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;endFill=1;"
+                edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1090" y="610" as="sourcePoint" />
+            <mxPoint x="1090" y="650" as="targetPoint" />
+            <Array as="points">
+              <mxPoint x="1150" y="610" />
+              <mxPoint x="1150" y="650" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
