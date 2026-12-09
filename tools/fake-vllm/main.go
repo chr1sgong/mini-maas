@@ -20,6 +20,8 @@ type config struct {
 	maxNumSeqs      int
 	ttft            time.Duration
 	tpot            time.Duration
+	drainDelay      time.Duration
+	shutdownTimeout time.Duration
 }
 
 type chatRequest struct {
@@ -49,14 +51,15 @@ type usage struct {
 }
 
 type server struct {
-	cfg     config
-	slots   chan struct{}
-	running atomic.Int64
-	waiting atomic.Int64
-	success atomic.Int64
-	prompt  atomic.Int64
-	gen     atomic.Int64
-	reqSeq  atomic.Uint64
+	cfg      config
+	slots    chan struct{}
+	draining atomic.Bool
+	running  atomic.Int64
+	waiting  atomic.Int64
+	success  atomic.Int64
+	prompt   atomic.Int64
+	gen      atomic.Int64
+	reqSeq   atomic.Uint64
 }
 
 func newServer(cfg config) *server {
@@ -78,7 +81,20 @@ func (s *server) routes() http.Handler {
 	return mux
 }
 
+func (s *server) startDraining() {
+	s.draining.Store(true)
+}
+
+func (s *server) isDraining() bool {
+	return s.draining.Load()
+}
+
 func (s *server) handleHealth(w http.ResponseWriter, _ *http.Request) {
+	if s.isDraining() {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte("draining\n"))
+		return
+	}
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write([]byte("ok\n"))
 }
@@ -332,13 +348,30 @@ func sleepCtx(ctx context.Context, d time.Duration) bool {
 	}
 }
 
+func gracefulShutdown(srv *http.Server, s *server, drainDelay, shutdownTimeout time.Duration) error {
+	s.startDraining()
+	log.Printf("fake-vllm entering drain state drain_delay=%s shutdown_timeout=%s running=%d waiting=%d",
+		drainDelay, shutdownTimeout, s.running.Load(), s.waiting.Load())
+	if drainDelay > 0 {
+		time.Sleep(drainDelay)
+	}
+	if shutdownTimeout <= 0 {
+		shutdownTimeout = 5 * time.Second
+	}
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer cancel()
+	return srv.Shutdown(shutdownCtx)
+}
+
 func main() {
 	var (
-		listen     = flag.String("listen", ":8000", "HTTP listen address")
-		modelName  = flag.String("served-model-name", "mock-model", "served model name exposed in metrics and responses")
-		maxNumSeqs = flag.Int("max-num-seqs", 64, "max concurrent running requests before queueing")
-		ttftMs     = flag.Int("ttft-ms", 15, "simulated TTFT in milliseconds")
-		tpotMs     = flag.Int("tpot-ms", 2, "simulated TPOT in milliseconds")
+		listen          = flag.String("listen", ":8000", "HTTP listen address")
+		modelName       = flag.String("served-model-name", "mock-model", "served model name exposed in metrics and responses")
+		maxNumSeqs      = flag.Int("max-num-seqs", 64, "max concurrent running requests before queueing")
+		ttftMs          = flag.Int("ttft-ms", 15, "simulated TTFT in milliseconds")
+		tpotMs          = flag.Int("tpot-ms", 2, "simulated TPOT in milliseconds")
+		drainDelay      = flag.Duration("drain-delay", time.Second, "duration to keep serving after SIGTERM while /health returns 503")
+		shutdownTimeout = flag.Duration("shutdown-timeout", 20*time.Second, "max duration to wait for in-flight requests during graceful shutdown")
 	)
 	flag.Parse()
 
@@ -348,6 +381,8 @@ func main() {
 		maxNumSeqs:      *maxNumSeqs,
 		ttft:            time.Duration(*ttftMs) * time.Millisecond,
 		tpot:            time.Duration(*tpotMs) * time.Millisecond,
+		drainDelay:      *drainDelay,
+		shutdownTimeout: *shutdownTimeout,
 	})
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -359,16 +394,21 @@ func main() {
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
+	shutdownDone := make(chan struct{})
 	go func() {
+		defer close(shutdownDone)
 		<-ctx.Done()
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		_ = srv.Shutdown(shutdownCtx)
+		if err := gracefulShutdown(srv, s, s.cfg.drainDelay, s.cfg.shutdownTimeout); err != nil {
+			log.Printf("fake-vllm graceful shutdown error: %v", err)
+		}
 	}()
 
-	log.Printf("fake-vllm listening on %s model=%s max_num_seqs=%d ttft=%dms tpot=%dms",
-		*listen, *modelName, *maxNumSeqs, *ttftMs, *tpotMs)
+	log.Printf("fake-vllm listening on %s model=%s max_num_seqs=%d ttft=%dms tpot=%dms drain_delay=%s shutdown_timeout=%s",
+		*listen, *modelName, *maxNumSeqs, *ttftMs, *tpotMs, *drainDelay, *shutdownTimeout)
 	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		log.Fatalf("fake-vllm failed: %v", err)
+	}
+	if ctx.Err() != nil {
+		<-shutdownDone
 	}
 }
