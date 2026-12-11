@@ -30,10 +30,16 @@ import (
 	"k8s.io/utils/ptr"
 
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
+	"sigs.k8s.io/controller-runtime/pkg/event"
+	"sigs.k8s.io/controller-runtime/pkg/handler"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
+	"sigs.k8s.io/controller-runtime/pkg/predicate"
+	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	maasv1alpha1 "github.com/chr1sgong/mini-maas/operator/api/v1alpha1"
 )
@@ -42,7 +48,19 @@ const (
 	resourceGPU       corev1.ResourceName = "nvidia.com/gpu"
 	vllmCacheHostPath string              = "/data/mini-maas/vllm-cache"
 	appLabelKey       string              = "app"
+	managedByLabelKey string              = "app.kubernetes.io/managed-by"
+	managedByValue    string              = "maas-operator"
+	modelLabelKey     string              = "maas.chr1sgong.io/model"
 	httpPortName      string              = "http"
+	healthProbePath   string              = "/health"
+	mockEngine        string              = "mock"
+
+	mockTerminationGracePeriodSeconds int64 = 30
+	vllmTerminationGracePeriodSeconds int64 = 60
+	mockPreStopSleepCmd                     = "sleep 2"
+	vllmPreStopSleepCmd                     = "sleep 5"
+	mockDrainDelayArg                       = "--drain-delay=1s"
+	mockShutdownTimeoutArg                  = "--shutdown-timeout=20s"
 )
 
 // ModelReconciler reconciles a Model object
@@ -151,19 +169,98 @@ func (r *ModelReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl
 
 func collectReadyEndpoints(pods []corev1.Pod) []string {
 	var endpoints []string
-	for _, pod := range pods {
-		if pod.DeletionTimestamp != nil || pod.Status.Phase != corev1.PodRunning || pod.Status.PodIP == "" {
-			continue
-		}
-		for _, condition := range pod.Status.Conditions {
-			if condition.Type == corev1.PodReady && condition.Status == corev1.ConditionTrue {
-				endpoints = append(endpoints, pod.Status.PodIP+":8000")
-				break
-			}
+	for i := range pods {
+		if isPodEndpointEligible(&pods[i]) {
+			endpoints = append(endpoints, pods[i].Status.PodIP+":8000")
 		}
 	}
 	slices.Sort(endpoints)
 	return endpoints
+}
+
+func isPodReady(pod *corev1.Pod) bool {
+	for _, condition := range pod.Status.Conditions {
+		if condition.Type == corev1.PodReady {
+			return condition.Status == corev1.ConditionTrue
+		}
+	}
+	return false
+}
+
+func isPodEndpointEligible(pod *corev1.Pod) bool {
+	if pod == nil {
+		return false
+	}
+	if pod.DeletionTimestamp != nil || pod.Status.Phase != corev1.PodRunning || pod.Status.PodIP == "" {
+		return false
+	}
+	return isPodReady(pod)
+}
+
+func isManagedModelPod(obj client.Object) bool {
+	if obj == nil {
+		return false
+	}
+	labels := obj.GetLabels()
+	return labels[managedByLabelKey] == managedByValue && labels[modelLabelKey] != ""
+}
+
+func podEndpointStateChanged(oldPod, newPod *corev1.Pod) bool {
+	if (oldPod.DeletionTimestamp == nil) != (newPod.DeletionTimestamp == nil) {
+		return true
+	}
+	if oldPod.Status.Phase != newPod.Status.Phase || oldPod.Status.PodIP != newPod.Status.PodIP {
+		return true
+	}
+	if isPodReady(oldPod) != isPodReady(newPod) {
+		return true
+	}
+	if oldPod.Labels[modelLabelKey] != newPod.Labels[modelLabelKey] ||
+		oldPod.Labels[managedByLabelKey] != newPod.Labels[managedByLabelKey] {
+		return true
+	}
+	return false
+}
+
+func podEndpointPredicate() predicate.Predicate {
+	return predicate.Funcs{
+		CreateFunc: func(e event.CreateEvent) bool {
+			pod, ok := e.Object.(*corev1.Pod)
+			return ok && isManagedModelPod(pod) && isPodEndpointEligible(pod)
+		},
+		UpdateFunc: func(e event.UpdateEvent) bool {
+			oldPod, okOld := e.ObjectOld.(*corev1.Pod)
+			newPod, okNew := e.ObjectNew.(*corev1.Pod)
+			if !okOld || !okNew {
+				return false
+			}
+			if !isManagedModelPod(oldPod) && !isManagedModelPod(newPod) {
+				return false
+			}
+			return podEndpointStateChanged(oldPod, newPod)
+		},
+		DeleteFunc: func(e event.DeleteEvent) bool {
+			pod, ok := e.Object.(*corev1.Pod)
+			return ok && isManagedModelPod(pod)
+		},
+		GenericFunc: func(event.GenericEvent) bool {
+			return false
+		},
+	}
+}
+
+func (r *ModelReconciler) mapPodToModel(_ context.Context, obj client.Object) []reconcile.Request {
+	if !isManagedModelPod(obj) {
+		return nil
+	}
+	return []reconcile.Request{
+		{
+			NamespacedName: types.NamespacedName{
+				Namespace: obj.GetNamespace(),
+				Name:      obj.GetLabels()[modelLabelKey],
+			},
+		},
+	}
 }
 
 func derivePhase(deployment *appsv1.Deployment) string {
@@ -188,6 +285,11 @@ func (r *ModelReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		For(&maasv1alpha1.Model{}).
 		Owns(&appsv1.Deployment{}).
 		Owns(&corev1.Service{}).
+		Watches(
+			&corev1.Pod{},
+			handler.EnqueueRequestsFromMapFunc(r.mapPodToModel),
+			builder.WithPredicates(podEndpointPredicate()),
+		).
 		Named("model").
 		Complete(r)
 }
@@ -234,19 +336,23 @@ func buildDeployment(model *maasv1alpha1.Model) *appsv1.Deployment {
 	}
 	var container corev1.Container
 	var volumes []corev1.Volume
+	terminationGracePeriodSeconds := vllmTerminationGracePeriodSeconds
 
 	switch model.Spec.Engine {
-	case "mock":
+	case mockEngine:
 		strategy = appsv1.DeploymentStrategy{
 			Type: appsv1.RollingUpdateDeploymentStrategyType,
 		}
+		terminationGracePeriodSeconds = mockTerminationGracePeriodSeconds
 		container = corev1.Container{
-			Name:            "mock",
+			Name:            mockEngine,
 			Image:           model.Spec.Image,
 			ImagePullPolicy: corev1.PullIfNotPresent,
 			Args: []string{
 				"--served-model-name=" + model.Name,
 				"--max-num-seqs=" + strconv.Itoa(model.Spec.EngineConfig.MaxNumSeqs),
+				mockDrainDelayArg,
+				mockShutdownTimeoutArg,
 			},
 			Ports: []corev1.ContainerPort{
 				{
@@ -264,17 +370,9 @@ func buildDeployment(model *maasv1alpha1.Model) *appsv1.Deployment {
 					corev1.ResourceMemory: resource.MustParse("128Mi"),
 				},
 			},
-			ReadinessProbe: &corev1.Probe{
-				ProbeHandler: corev1.ProbeHandler{
-					HTTPGet: &corev1.HTTPGetAction{
-						Path: "/health",
-						Port: intstr.FromString(httpPortName),
-					},
-				},
-				InitialDelaySeconds: 1,
-				PeriodSeconds:       1,
-				FailureThreshold:    30,
-			},
+			StartupProbe:   healthProbe(1, 1, 30),
+			ReadinessProbe: healthProbe(0, 1, 2),
+			Lifecycle:      preStopSleep(mockPreStopSleepCmd),
 		}
 	default:
 		container = corev1.Container{
@@ -304,17 +402,9 @@ func buildDeployment(model *maasv1alpha1.Model) *appsv1.Deployment {
 					resourceGPU:           resource.MustParse("1"),
 				},
 			},
-			ReadinessProbe: &corev1.Probe{
-				ProbeHandler: corev1.ProbeHandler{
-					HTTPGet: &corev1.HTTPGetAction{
-						Path: "/health",
-						Port: intstr.FromString(httpPortName),
-					},
-				},
-				InitialDelaySeconds: 5,
-				PeriodSeconds:       2,
-				FailureThreshold:    90,
-			},
+			StartupProbe:   healthProbe(5, 2, 90),
+			ReadinessProbe: healthProbe(0, 2, 2),
+			Lifecycle:      preStopSleep(vllmPreStopSleepCmd),
 			VolumeMounts: []corev1.VolumeMount{
 				{
 					Name:      "vllm-cache",
@@ -385,9 +475,34 @@ func buildDeployment(model *maasv1alpha1.Model) *appsv1.Deployment {
 					},
 				},
 				Spec: corev1.PodSpec{
-					Containers: []corev1.Container{container},
-					Volumes:    volumes,
+					TerminationGracePeriodSeconds: new(terminationGracePeriodSeconds),
+					Containers:                    []corev1.Container{container},
+					Volumes:                       volumes,
 				},
+			},
+		},
+	}
+}
+
+func healthProbe(initialDelay, period, failureThreshold int32) *corev1.Probe {
+	return &corev1.Probe{
+		ProbeHandler: corev1.ProbeHandler{
+			HTTPGet: &corev1.HTTPGetAction{
+				Path: healthProbePath,
+				Port: intstr.FromString(httpPortName),
+			},
+		},
+		InitialDelaySeconds: initialDelay,
+		PeriodSeconds:       period,
+		FailureThreshold:    failureThreshold,
+	}
+}
+
+func preStopSleep(cmd string) *corev1.Lifecycle {
+	return &corev1.Lifecycle{
+		PreStop: &corev1.LifecycleHandler{
+			Exec: &corev1.ExecAction{
+				Command: []string{"/bin/sh", "-c", cmd},
 			},
 		},
 	}
@@ -395,8 +510,8 @@ func buildDeployment(model *maasv1alpha1.Model) *appsv1.Deployment {
 
 func childLabels(model *maasv1alpha1.Model) map[string]string {
 	return map[string]string{
-		appLabelKey:                    model.Name,
-		"app.kubernetes.io/managed-by": "maas-operator", // 资源区分，故障排查用
-		"maas.chr1sgong.io/model":      model.Name,
+		appLabelKey:       model.Name,
+		managedByLabelKey: managedByValue, // 资源区分，故障排查用
+		modelLabelKey:     model.Name,
 	}
 }

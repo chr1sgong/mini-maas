@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -136,4 +137,116 @@ func TestQueueingMetricsUnderConcurrency(t *testing.T) {
 			s.running.Load(), s.waiting.Load())
 	}
 	wg.Wait()
+}
+
+func TestDrainingHealthReturns503WhileServingRequests(t *testing.T) {
+	s := newServer(config{servedModelName: "qwen2-5-7b", maxNumSeqs: 4})
+	h := s.routes()
+
+	s.startDraining()
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/health", nil))
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("/health while draining status = %d, want 503", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), "draining") {
+		t.Fatalf("/health while draining body = %q, want draining", rec.Body.String())
+	}
+
+	// Racing inference request arriving during drainDelay should still succeed.
+	body := `{"model":"qwen2-5-7b","messages":[{"role":"user","content":"hi"}],"max_tokens":4,"stream":true}`
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(body)))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "data: [DONE]") {
+		t.Fatalf("chat completions while draining failed: code=%d body=%s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestGracefulShutdownDrainsInFlightStream(t *testing.T) {
+	s := newServer(config{
+		servedModelName: "qwen2-5-7b",
+		maxNumSeqs:      4,
+		ttft:            20 * time.Millisecond,
+		tpot:            15 * time.Millisecond,
+	})
+	srv := &http.Server{Handler: s.routes()}
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	serveErr := make(chan error, 1)
+	go func() {
+		serveErr <- srv.Serve(ln)
+	}()
+
+	baseURL := "http://" + ln.Addr().String()
+	client := &http.Client{Timeout: 5 * time.Second}
+
+	// Start a long-running streaming request (~20ms + 11*15ms ≈ 185ms).
+	streamDone := make(chan error, 1)
+	streamBody := make(chan string, 1)
+	go func() {
+		reqBody := `{"model":"qwen2-5-7b","messages":[{"role":"user","content":"drain test"}],"max_tokens":12,"ignore_eos":true,"stream":true}`
+		resp, err := client.Post(baseURL+"/v1/chat/completions", "application/json", strings.NewReader(reqBody))
+		if err != nil {
+			streamDone <- err
+			return
+		}
+		defer func() { _ = resp.Body.Close() }()
+		if resp.StatusCode != http.StatusOK {
+			streamDone <- http.ErrHandlerTimeout
+			return
+		}
+		var sb strings.Builder
+		sc := bufio.NewScanner(resp.Body)
+		for sc.Scan() {
+			sb.WriteString(sc.Text())
+			sb.WriteByte('\n')
+		}
+		streamBody <- sb.String()
+		streamDone <- sc.Err()
+	}()
+
+	// Wait until the stream is actively running inside fake-vllm.
+	deadline := time.Now().Add(2 * time.Second)
+	for s.running.Load() < 1 {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for stream request to start running")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+
+	// Trigger graceful shutdown with a short drainDelay and generous shutdownTimeout.
+	shutdownErr := make(chan error, 1)
+	go func() {
+		shutdownErr <- gracefulShutdown(srv, s, 40*time.Millisecond, 5*time.Second)
+	}()
+
+	// During drainDelay, /health should immediately report 503.
+	time.Sleep(10 * time.Millisecond)
+	healthResp, err := client.Get(baseURL + "/health")
+	if err != nil {
+		t.Fatalf("GET /health during drainDelay failed: %v", err)
+	}
+	_ = healthResp.Body.Close()
+	if healthResp.StatusCode != http.StatusServiceUnavailable {
+		t.Fatalf("GET /health during drainDelay = %d, want 503", healthResp.StatusCode)
+	}
+
+	// The in-flight SSE stream must finish completely with [DONE].
+	if err := <-streamDone; err != nil {
+		t.Fatalf("in-flight stream failed during graceful shutdown: %v", err)
+	}
+	gotStream := <-streamBody
+	if !strings.Contains(gotStream, "data: [DONE]") {
+		t.Fatalf("in-flight stream missing [DONE]: %s", gotStream)
+	}
+	if err := <-shutdownErr; err != nil {
+		t.Fatalf("gracefulShutdown returned error: %v", err)
+	}
+	if err := <-serveErr; err != nil && err != http.ErrServerClosed {
+		t.Fatalf("srv.Serve returned unexpected error: %v", err)
+	}
 }

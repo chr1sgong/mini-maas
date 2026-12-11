@@ -12,6 +12,7 @@ NAMESPACE="${NAMESPACE:-mini-maas}"
 LOCAL_PORT="${LOCAL_PORT:-18080}"
 PYTHON_BIN="${PYTHON_BIN:-${REPO_ROOT}/.venv/bin/python}"
 SKIP_PREFIX_AFFINITY="${SKIP_PREFIX_AFFINITY:-0}"
+SKIP_GRACEFUL_DRAIN="${SKIP_GRACEFUL_DRAIN:-0}"
 
 PF_PID=""
 RESTORE_NEEDED=0
@@ -140,5 +141,13 @@ MODEL="qwen2-5-7b" \
 CAP=8 \
 INCLUDE_SCALING=1 \
 bash "${REPO_ROOT}/scripts/verify-prefix-affinity.sh"
+
+if [ "${SKIP_GRACEFUL_DRAIN}" != "1" ]; then
+  echo "==> 5. 运行无损扩缩容与 Pod 级摘流 E2E 验收"
+  BASE_URL="http://127.0.0.1:${LOCAL_PORT}" \
+  NAMESPACE="${NAMESPACE}" \
+  MODEL="qwen2-5-7b" \
+  "${PYTHON_BIN}" "${REPO_ROOT}/scripts/verify_graceful_drain.py"
+fi
 
 echo "==> ALL E2E TESTS PASSED"

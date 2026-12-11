@@ -62,7 +62,8 @@ CRD 在 OpenAPI v3 Schema 与 Kubernetes CEL（`x-kubernetes-validations`）层�
 `ModelReconciler` 注册了以下资源监听关系：
 
 - **主资源**：`For(&maasv1alpha1.Model{})`；
-- **派生资源**：`Owns(&appsv1.Deployment{})` 与 `Owns(&corev1.Service{})`。
+- **派生资源**：`Owns(&appsv1.Deployment{})` 与 `Owns(&corev1.Service{})`；
+- **受控实例监听**：`Watches(&corev1.Pod{}, ...)`，基于标签 `app.kubernetes.io/managed-by=maas-operator` 与 `maas.chr1sgong.io/model` 将受控 Pod 的状态跃迁直接映射回所属 `Model` CR，并结合事件 Predicate 过滤仅关注 `DeletionTimestamp`、`PodPhase`、`PodIP` 与 `PodReady` 变化。当实例进入 `Terminating` 或就绪探针转变为 `NotReady` 时，Operator 立即触发调谐并从 `Model.status.endpoints` 摘除该实例，无需等待 Deployment 聚合事件。
 
 Operator 在创建或更新子资源时调用 `controllerutil.SetControllerReference(model, child, r.Scheme)` 注入 `OwnerReference`。该设计同时实现两项能力：
 1. 子资源（如 Deployment 副本状态变更）或外部误删子资源时，自动触发对应 `Model` 的 Reconcile 进行状态自愈；
@@ -88,8 +89,9 @@ Operator 在创建或更新子资源时调用 `controllerutil.SetControllerRefer
 | 镜像来源与加速 | 指定 vLLM 镜像，注入 `HF_ENDPOINT=https://hf-mirror.com` | 指定 `fake-vllm` 本地/测试镜像，无外部网络依赖 |
 | 计算与显存资源 | 请求 `cpu: 4, memory: 16Gi`，限制 `memory: 32Gi, nvidia.com/gpu: 1` | 请求 `cpu: 50m, memory: 64Mi`，限制 `cpu: 200m, memory: 128Mi`，无 GPU 请求 |
 | 存储与共享内存卷 | 挂载宿主机 `/data/mini-maas/vllm-cache`、`/data/mini-maas/hf-cache` 与 `8Gi` 内存 `/dev/shm` | 无卷挂载 |
-| 启动参数映射 | `--model`、`--served-model-name`、`--max-model-len`、`--max-num-seqs`、`--gpu-memory-utilization`、`--[no-]enable-prefix-caching` | `--served-model-name`、`--max-num-seqs` |
-| 就绪探针（`GET /health:8000`） | `initialDelaySeconds: 5, periodSeconds: 2, failureThreshold: 90`（适配权重加载与 CUDA Graph 编译） | `initialDelaySeconds: 1, periodSeconds: 1, failureThreshold: 30`（秒级就绪） |
+| 启动参数映射 | `--model`、`--served-model-name`、`--max-model-len`、`--max-num-seqs`、`--gpu-memory-utilization`、`--[no-]enable-prefix-caching` | `--served-model-name`、`--max-num-seqs`、`--drain-delay=1s`、`--shutdown-timeout=20s` |
+| 启动与就绪探针（`GET /health:8000`） | `StartupProbe`：`initialDelaySeconds: 5, periodSeconds: 2, failureThreshold: 90`（适配权重加载与 CUDA Graph 编译）；<br/>`ReadinessProbe`：`periodSeconds: 2, failureThreshold: 2`（运行期异常快速摘流） | `StartupProbe`：`initialDelaySeconds: 1, periodSeconds: 1, failureThreshold: 30`；<br/>`ReadinessProbe`：`periodSeconds: 1, failureThreshold: 2` |
+| 优雅摘流（Graceful Drain） | `PreStop: sleep 5` + `terminationGracePeriodSeconds: 60` | `PreStop: sleep 2` + `terminationGracePeriodSeconds: 30`；进程收到 `SIGTERM` 后 `/health` 立即返回 `503` 并等待在途流式响应自然完成 |
 | 通用标签与监控注解 | 标签：`app`、`managed-by: maas-operator`、`maas.chr1sgong.io/model`<br/>Pod 模板注解：`prometheus.io/scrape: "true"`、`prometheus.io/port: "8000"` | 与 `vllm` 完全一致 |
 
 > **Pod 注解位置说明**：Prometheus `kubernetes_sd_configs (role: pod)` 仅能读取 Pod 对象自身注解，无法读取外层 `Deployment` 的注解，因此抓包注解必须注入 `Deployment.Spec.Template.ObjectMeta.Annotations`。
@@ -160,7 +162,7 @@ Operator 在创建或更新子资源时调用 `controllerutil.SetControllerRefer
 
 结合平台 [演进路线图](../ROADMAP.md)，当前控制面与部署架构在后续阶段有以下重点演进方向：
 
-1. **无损扩缩容与 Pod 级摘流（Stage 2）**：目前 Gateway 依赖 `ModelReconciler` 更新 `status.endpoints` 感知实例下线，扩缩容或重启切换期间存在控制面事件传播延迟；后续需引入 Pod 级 `Terminating` 摘流协同与就绪门控优化。
+1. **上游容错与智能路由协同（Stage 2）**：控制面已完成 Pod Watch 实时摘流、`StartupProbe/ReadinessProbe` 分离及 `PreStop` 优雅排空；后续在数据面网关侧继续补齐突发故障（如进程崩溃、首包前 `5xx`）的自动重试、被动熔断与推理感知打分路由。
 2. **声明式多模型弹性与缩零支持（Stage 3）**：在 `Model` CRD 中扩展弹性伸缩策略（`minReplicas`/`maxReplicas`、多信号阈值、冷却窗口等），使控制面支持多模型统一托管及 `0 <-> N` 冷启动唤醒闭环。
 3. **控制面高可用与状态细化**：启用 Operator `--leader-elect` 支持多副本故障切换，补齐 `status.conditions` 与 `Failed` 阶段故障归因上报。
 4. **云端多机多卡编排（Stage 4）**：接入远程镜像仓库发布流水线与云端 Kustomize overlay，扩展 CRD 以支持张量并行（Tensor Parallelism）及多机多卡调度参数。
