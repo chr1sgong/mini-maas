@@ -163,10 +163,10 @@ func TestNoDataHoldsAndResetsChain(t *testing.T) {
 func TestActuator(t *testing.T) {
 	scheme := runtime.NewScheme()
 	scheme.AddKnownTypeWithName(schema.GroupVersionKind{
-		Group: "maas.chr1sgong.io", Version: "v1alpha1", Kind: "Model",
+		Group: "serving.mini-maas.io", Version: "v1alpha1", Kind: "Model",
 	}, &unstructured.Unstructured{})
 	m := &unstructured.Unstructured{Object: map[string]any{
-		"apiVersion": "maas.chr1sgong.io/v1alpha1",
+		"apiVersion": "serving.mini-maas.io/v1alpha1",
 		"kind":       "Model",
 		"metadata":   map[string]any{"name": "qwen2.5-7b-awq", "namespace": "mini-maas"},
 		"spec":       map[string]any{"serving": map[string]any{"replicas": int64(1)}},
@@ -191,7 +191,7 @@ func TestActuator(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get after patch: %v", err)
 	}
-	reason, found, err := unstructured.NestedString(fresh.Object, "metadata", "annotations", "maas.chr1sgong.io/autoscale-reason")
+	reason, found, err := unstructured.NestedString(fresh.Object, "metadata", "annotations", "mini-maas.io/autoscale-reason")
 	if err != nil || !found || !strings.Contains(reason, "waiting_avg") {
 		t.Fatalf("reason annotation = %q, %v, %v; want waiting_avg...", reason, found, err)
 	}

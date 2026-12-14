@@ -53,7 +53,7 @@ help: ## 显示常用研发与测试命令
 # --- Development / Test / Local Containers (100% local, no registry push) ---
 sync-crd: ## 生成 CRD 并同步到 deploy/base/operator/crd.yaml
 	$(MAKE) -C operator manifests generate
-	cp operator/config/crd/bases/maas.chr1sgong.io_models.yaml deploy/base/operator/crd.yaml
+	cp operator/config/crd/bases/serving.mini-maas.io_models.yaml deploy/base/operator/crd.yaml
 
 test: ## 一键运行 gateway、fake-vllm 和 operator（含 envtest + autoscaler）全部单元测试
 	cd gateway && $(GO) vet ./... && $(GO) test -race -v ./...
@@ -88,7 +88,7 @@ kind-load: ## 将本地构建的镜像加载到 Kind 集群（KIND_CLUSTER 可�
 
 dev-up-mock: images k3s-import ## 本地 k3s 一键部署无卡 mock 全套联调环境
 	kubectl apply -f deploy/base/operator/crd.yaml
-	kubectl wait --for=condition=Established crd/models.maas.chr1sgong.io --timeout=30s
+	kubectl wait --for=condition=Established crd/models.serving.mini-maas.io --timeout=30s
 	kubectl apply -k deploy/overlays/dev-mock
 	kubectl -n mini-maas rollout restart deploy/gateway
 	kubectl -n mini-maas rollout status deploy/maas-operator --timeout=120s
@@ -97,7 +97,7 @@ dev-up-mock: images k3s-import ## 本地 k3s 一键部署无卡 mock 全套联�
 dev-up-gpu: image-operator image-autoscaler image-gateway ## 本地 4090 k3s 一键部署真实 GPU + 观测环境
 	$(DOCKER) save $(OPERATOR_IMG) $(AUTOSCALER_IMG) $(GATEWAY_IMG) | $(K3S_CTR) images import -
 	kubectl apply -f deploy/base/operator/crd.yaml
-	kubectl wait --for=condition=Established crd/models.maas.chr1sgong.io --timeout=30s
+	kubectl wait --for=condition=Established crd/models.serving.mini-maas.io --timeout=30s
 	kubectl apply -k deploy/overlays/local-gpu
 	kubectl -n mini-maas rollout restart deploy/gateway
 	kubectl -n mini-maas rollout status deploy/maas-operator --timeout=120s

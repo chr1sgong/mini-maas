@@ -4,9 +4,9 @@ kind: CustomResourceDefinition
 metadata:
   annotations:
     controller-gen.kubebuilder.io/version: v0.22.0
-  name: models.maas.chr1sgong.io
+  name: models.serving.mini-maas.io
 spec:
-  group: maas.chr1sgong.io
+  group: serving.mini-maas.io
   names:
     kind: Model
     listKind: ModelList

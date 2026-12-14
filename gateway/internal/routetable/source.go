@@ -26,7 +26,7 @@ func (s *StaticSource) Run(ctx context.Context, sink *Table) error {
 // TODO: InformerSource —— watch Model CR，任一 CR 的 status.endpoints 变化都反映进快照。
 //
 // 实现要点（client-go dynamic informer，无需 codegen）：
-//   - GVR: group=maas.chr1sgong.io, version=v1alpha1, resource=models
+//   - GVR: group=serving.mini-maas.io, version=v1alpha1, resource=models
 //     （先 kubectl api-resources 验证 resource 名，别猜）
 //   - rest.Config 获取：in-cluster 优先，fallback kubeconfig（main 里的 -kubeconfig flag）
 //   - Add/Update/DeleteFunc → 维护全量 map[model名][]string → sink.Replace(新拷贝)

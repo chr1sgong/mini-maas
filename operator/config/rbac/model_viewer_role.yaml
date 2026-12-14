@@ -1,7 +1,7 @@
 # This rule is not used by the project operator itself.
 # It is provided to allow the cluster admin to help manage permissions for users.
 #
-# Grants read-only access to maas.chr1sgong.io resources.
+# Grants read-only access to serving.mini-maas.io resources.
 # This role is intended for users who need visibility into these resources
 # without permissions to modify them. It is ideal for monitoring purposes and limited-access viewing.
 
@@ -14,7 +14,7 @@ metadata:
   name: model-viewer-role
 rules:
 - apiGroups:
-  - maas.chr1sgong.io
+  - serving.mini-maas.io
   resources:
   - models
   verbs:
@@ -22,7 +22,7 @@ rules:
   - list
   - watch
 - apiGroups:
-  - maas.chr1sgong.io
+  - serving.mini-maas.io
   resources:
   - models/status
   verbs:

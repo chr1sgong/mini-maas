@@ -41,7 +41,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
-	maasv1alpha1 "github.com/chr1sgong/mini-maas/operator/api/v1alpha1"
+	servingv1alpha1 "github.com/chr1sgong/mini-maas/operator/api/v1alpha1"
 )
 
 const (
@@ -50,7 +50,7 @@ const (
 	appLabelKey       string              = "app"
 	managedByLabelKey string              = "app.kubernetes.io/managed-by"
 	managedByValue    string              = "maas-operator"
-	modelLabelKey     string              = "maas.chr1sgong.io/model"
+	modelLabelKey     string              = "mini-maas.io/model"
 	httpPortName      string              = "http"
 	healthProbePath   string              = "/health"
 	mockEngine        string              = "mock"
@@ -69,9 +69,9 @@ type ModelReconciler struct {
 	Scheme *runtime.Scheme
 }
 
-// +kubebuilder:rbac:groups=maas.chr1sgong.io,resources=models,verbs=get;list;watch;create;update;patch;delete
-// +kubebuilder:rbac:groups=maas.chr1sgong.io,resources=models/status,verbs=get;update;patch
-// +kubebuilder:rbac:groups=maas.chr1sgong.io,resources=models/finalizers,verbs=update
+// +kubebuilder:rbac:groups=serving.mini-maas.io,resources=models,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups=serving.mini-maas.io,resources=models/status,verbs=get;update;patch
+// +kubebuilder:rbac:groups=serving.mini-maas.io,resources=models/finalizers,verbs=update
 // +kubebuilder:rbac:groups=apps,resources=deployments,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups="",resources=services,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups="",resources=pods,verbs=get;list;watch
@@ -89,7 +89,7 @@ func (r *ModelReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl
 	logs := logf.FromContext(ctx)
 
 	// 1. Get Model CR; Not Found -> return nil
-	model := &maasv1alpha1.Model{}
+	model := &servingv1alpha1.Model{}
 	if err := r.Get(ctx, req.NamespacedName, model); err != nil {
 		if client.IgnoreNotFound(err) == nil {
 			return ctrl.Result{}, nil
@@ -282,7 +282,7 @@ func derivePhase(deployment *appsv1.Deployment) string {
 // SetupWithManager sets up the controller with the Manager.
 func (r *ModelReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	return ctrl.NewControllerManagedBy(mgr).
-		For(&maasv1alpha1.Model{}).
+		For(&servingv1alpha1.Model{}).
 		Owns(&appsv1.Deployment{}).
 		Owns(&corev1.Service{}).
 		Watches(
@@ -294,7 +294,7 @@ func (r *ModelReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		Complete(r)
 }
 
-func buildArgs(model *maasv1alpha1.Model) []string {
+func buildArgs(model *servingv1alpha1.Model) []string {
 	args := []string{}
 	modelName := parseModelName(model)
 	args = append(args, "--model="+modelName)
@@ -311,23 +311,23 @@ func buildArgs(model *maasv1alpha1.Model) []string {
 	return args
 }
 
-func parseModelName(model *maasv1alpha1.Model) string {
+func parseModelName(model *servingv1alpha1.Model) string {
 	artifactURI := model.Spec.ArtifactURI
 	return strings.TrimPrefix(artifactURI, "hf://")
 }
 
-func parseDeploymentName(model *maasv1alpha1.Model) string {
+func parseDeploymentName(model *servingv1alpha1.Model) string {
 	return model.Spec.Engine + "-" + model.Name
 }
 
 // parseServiceName 与 Deployment 同名，但把点号替换为横线：
 // Service 名必须是 RFC 1123 label（[a-z0-9]([-a-z0-9]*[a-z0-9])?），不允许点号，
 // 而 Model 名允许点号（DNS 1123 subdomain），如 qwen2.5-3b。
-func parseServiceName(model *maasv1alpha1.Model) string {
+func parseServiceName(model *servingv1alpha1.Model) string {
 	return strings.ReplaceAll(parseDeploymentName(model), ".", "-")
 }
 
-func buildDeployment(model *maasv1alpha1.Model) *appsv1.Deployment {
+func buildDeployment(model *servingv1alpha1.Model) *appsv1.Deployment {
 	labels := childLabels(model)
 	replicas := int32(*model.Spec.Serving.Replicas)
 
@@ -508,7 +508,7 @@ func preStopSleep(cmd string) *corev1.Lifecycle {
 	}
 }
 
-func childLabels(model *maasv1alpha1.Model) map[string]string {
+func childLabels(model *servingv1alpha1.Model) map[string]string {
 	return map[string]string{
 		appLabelKey:       model.Name,
 		managedByLabelKey: managedByValue, // 资源区分，故障排查用

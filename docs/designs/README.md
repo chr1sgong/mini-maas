@@ -11,7 +11,7 @@
 平台架构遵循以下核心原则：
 
 1. **以声明式 CRD 为唯一事实源（Single Source of Truth）**
-   模型的部署规格、副本数及就绪实例列表均收敛在 `Model` 自定义资源（`maas.chr1sgong.io/v1alpha1`）中。Operator 负责将期望状态调谐为集群工作负载并回填可用端点；Gateway 与 Autoscaler 均不直接操作底层 Pod/Deployment，而是围绕 `Model` CR 的 `spec` 与 `status` 协同工作。
+   模型的部署规格、副本数及就绪实例列表均收敛在 `Model` 自定义资源（`serving.mini-maas.io/v1alpha1`）中。Operator 负责将期望状态调谐为集群工作负载并回填可用端点；Gateway 与 Autoscaler 均不直接操作底层 Pod/Deployment，而是围绕 `Model` CR 的 `spec` 与 `status` 协同工作。
 2. **控制面与数据面职责隔离**
    数据面（Gateway）只做低开销的内存态路由查表、限流与流式透传，不直接阻塞等待 Kubernetes API 调用；控制面（Operator）与弹性决策（Autoscaler）异步完成状态调谐与副本调整。
 3. **无卡 Mock 与真机 GPU 同构链路**

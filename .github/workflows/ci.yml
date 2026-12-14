@@ -95,7 +95,7 @@ jobs:
       - name: Deploy dev-mock overlay
         run: |
           kubectl apply -f deploy/base/operator/crd.yaml
-          kubectl wait --for=condition=Established crd/models.maas.chr1sgong.io --timeout=30s
+          kubectl wait --for=condition=Established crd/models.serving.mini-maas.io --timeout=30s
           kubectl apply -k deploy/overlays/dev-mock
 
       - name: Run full E2E suite (pytest + prefix_affinity + scaling)

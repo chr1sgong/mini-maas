@@ -76,7 +76,7 @@ data:
             replacement: $1:8000
           - source_labels: [__meta_kubernetes_pod_name]
             target_label: pod
-          - source_labels: [__meta_kubernetes_pod_label_maas_chr1sgong_io_model]
+          - source_labels: [__meta_kubernetes_pod_label_mini_maas_io_model]
             target_label: model
 
       # 网关在宿主机：static 指 node InternalIP。

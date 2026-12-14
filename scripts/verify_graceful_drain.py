@@ -92,7 +92,7 @@ def wait_endpoint_removed(victim_ep: str, timeout: float = 15.0) -> float:
 
 
 def pick_ready_pod() -> tuple[str, str]:
-    raw = run_kubectl("get", "pods", "-l", f"maas.chr1sgong.io/model={MODEL}", "-o", "json")
+    raw = run_kubectl("get", "pods", "-l", f"mini-maas.io/model={MODEL}", "-o", "json")
     items = json.loads(raw).get("items", [])
     for pod in items:
         meta = pod.get("metadata", {})

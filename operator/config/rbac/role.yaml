@@ -37,7 +37,7 @@ rules:
   - update
   - watch
 - apiGroups:
-  - maas.chr1sgong.io
+  - serving.mini-maas.io
   resources:
   - models
   verbs:
@@ -49,13 +49,13 @@ rules:
   - update
   - watch
 - apiGroups:
-  - maas.chr1sgong.io
+  - serving.mini-maas.io
   resources:
   - models/finalizers
   verbs:
   - update
 - apiGroups:
-  - maas.chr1sgong.io
+  - serving.mini-maas.io
   resources:
   - models/status
   verbs:
