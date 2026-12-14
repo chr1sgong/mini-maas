@@ -1,4 +1,4 @@
-<mxfile host="Electron" modified="2026-12-08T08:45:00.000Z" version="26.0.0">
+<mxfile host="Electron" modified="2026-12-14T08:15:00.000Z" version="26.0.0">
   <diagram id="platform-architecture" name="mini-maas 平台总体架构">
     <mxGraphModel dx="1422" dy="900" grid="1" gridSize="10" guides="1"
                   tooltips="1" connect="1" arrows="1" fold="1"
@@ -73,10 +73,10 @@
           <mxGeometry x="20" y="370" width="740" height="270" as="geometry" />
         </mxCell>
 
-        <mxCell id="k8s-api" value="&lt;b&gt;Kubernetes API Server&lt;/b&gt;&lt;br&gt;Model CR (maas.chr1sgong.io/v1alpha1)&lt;br&gt;spec.serving.replicas / status.endpoints"
+        <mxCell id="k8s-api" value="&lt;b&gt;Kubernetes API Server&lt;/b&gt;&lt;br&gt;Model CR (serving.mini-maas.io/v1alpha1)&lt;br&gt;spec.serving.replicas / status.endpoints"
                 style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;"
                 vertex="1" parent="cp-lane">
-          <mxGeometry x="30" y="75" width="240" height="90" as="geometry" />
+          <mxGeometry x="20" y="75" width="260" height="90" as="geometry" />
         </mxCell>
 
         <mxCell id="operator" value="&lt;b&gt;maas-operator&lt;/b&gt;&lt;br&gt;Reconcile Deployment / Service / Status"

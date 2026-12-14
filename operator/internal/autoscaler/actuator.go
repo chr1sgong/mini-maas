@@ -16,7 +16,7 @@ import (
 )
 
 var modelGVR = schema.GroupVersionResource{
-	Group:    "maas.chr1sgong.io",
+	Group:    "serving.mini-maas.io",
 	Version:  "v1alpha1",
 	Resource: "models",
 }
@@ -83,7 +83,7 @@ func (a *Actuator) PatchReplicas(ctx context.Context, target int, reason string)
 		},
 		"metadata": map[string]any{
 			"annotations": map[string]any{
-				"maas.chr1sgong.io/autoscale-reason": reason,
+				"mini-maas.io/autoscale-reason": reason,
 			}},
 	})
 	if err != nil {

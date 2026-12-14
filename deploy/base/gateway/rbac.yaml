@@ -11,7 +11,7 @@ metadata:
   name: maas-gateway-role
   namespace: mini-maas
 rules:
-  - apiGroups: ["maas.chr1sgong.io"]
+  - apiGroups: ["serving.mini-maas.io"]
     resources: ["models"]
     verbs: ["get", "list", "watch"]
 ---

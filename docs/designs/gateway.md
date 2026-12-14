@@ -42,7 +42,7 @@ Gateway 对外监听 `:8080` 提供 OpenAI 兼容 HTTP API，对内直接代理�
 
 ### 3.1 Dynamic Informer 监听与启动同步屏障
 
-`routetable.InformerSource` 基于 `client-go` Dynamic Shared Informer 监听目标命名空间内的 `Model` CR（GVR 为 `maas.chr1sgong.io/v1alpha1/models`，`defaultResync=0`，依赖 Informer 内置断线重连 relist 机制）：
+`routetable.InformerSource` 基于 `client-go` Dynamic Shared Informer 监听目标命名空间内的 `Model` CR（GVR 为 `serving.mini-maas.io/v1alpha1/models`，`defaultResync=0`，依赖 Informer 内置断线重连 relist 机制）：
 
 - **启动同步屏障**：Gateway 启动后等待 `source.Synced()` 完成（最多 `30s`），确保全量路由表落表后才开始监听服务端口，防止冷启动瞬间因路由表未就绪误返 `404`。
 - **增量状态提取**：对 `Add`/`Update`/`Delete` 事件（含 `DeletedFinalStateUnknown` Tombstone 包装）提取 `.status.endpoints` 切片；CR 刚创建尚未回填端点时视为空列表，不作错误处理。

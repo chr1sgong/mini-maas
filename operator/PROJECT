@@ -3,7 +3,7 @@
 # and allow the plugins properly work.
 # More info: https://book.kubebuilder.io/reference/project-config.html
 cliVersion: 4.16.0
-domain: chr1sgong.io
+domain: mini-maas.io
 layout:
 - go.kubebuilder.io/v4
 projectName: operator
@@ -13,8 +13,8 @@ resources:
     crdVersion: v1
     namespaced: true
   controller: true
-  domain: chr1sgong.io
-  group: maas
+  domain: mini-maas.io
+  group: serving
   kind: Model
   path: github.com/chr1sgong/mini-maas/operator/api/v1alpha1
   version: v1alpha1

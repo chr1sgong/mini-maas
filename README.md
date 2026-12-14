@@ -9,7 +9,7 @@
 平台由四个核心组件构成：
 
 - **Operator**（`operator/`，kubebuilder v4 脚手架）
-  自定义 `Model` CRD（`maas.chr1sgong.io/v1alpha1`）。在 CR 中声明模型地址（`hf://` artifactURI），推理引擎（vLLM）及引擎参数（maxModelLen / maxNumSeqs / enablePrefixCaching）、副本数与显存占用比例；reconcile 后自动生成并管理 vLLM 的 Deployment/Service，回填 `status.phase`（Pending/Creating/Ready/Failed）和实例级 `status.endpoints` .
+  自定义 `Model` CRD（`serving.mini-maas.io/v1alpha1`）。在 CR 中声明模型地址（`hf://` artifactURI），推理引擎（vLLM）及引擎参数（maxModelLen / maxNumSeqs / enablePrefixCaching）、副本数与显存占用比例；reconcile 后自动生成并管理 vLLM 的 Deployment/Service，回填 `status.phase`（Pending/Creating/Ready/Failed）和实例级 `status.endpoints` .
 
 - **Gateway**（`gateway/`，Go，监听 `:8080`）
   OpenAI 兼容的多租户推理网关：

@@ -31,7 +31,7 @@
 
 Prometheus（`prom/prometheus:v3.5.0`）通过 `kubernetes_sd_configs (role: pod)` 自动感知Pod 扩缩容变化，无需静态维护目标列表：
 
-- **`job=vllm`（`5s` 间隔）**：监听 `mini-maas` 命名空间 Pod，同时要求 Pod 存在注解 `prometheus.io/scrape="true"` 且包含标签 `maas.chr1sgong.io/model`（由 `maas-operator` 注入 Pod 模板），将目标地址重写为 `<PodIP>:8000` 并保留 `pod` 与 `model` 标签，精准隔离网关与推理 Pod。
+- **`job=vllm`（`5s` 间隔）**：监听 `mini-maas` 命名空间 Pod，同时要求 Pod 存在注解 `prometheus.io/scrape="true"` 且包含标签 `mini-maas.io/model`（由 `maas-operator` 注入 Pod 模板），将目标地址重写为 `<PodIP>:8000` 并保留 `pod` 与 `model` 标签，精准隔离网关与推理 Pod。
 - **`job=gateway`（`15s` 间隔）**：过滤 `mini-maas` 命名空间中 `app=gateway` 且带 scrape 注解的 Pod，天然支持后续多副本横向扩展后的自动抓取。
 - **`job=dcgm`**：在 `observability` 命名空间下按注解自动发现。
 - **持久化存储**：挂载 `local-path` 20Gi PVC，保留周期 `7d`。

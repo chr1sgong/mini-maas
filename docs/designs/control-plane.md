@@ -8,7 +8,7 @@
 
 控制面以 Kubernetes API Server 为声明式状态中心，承担工作负载生命周期编排与集群资源治理职责：
 
-1. **单一入口声明**：用户或弹性伸缩组件仅操作 `Model` 自定义资源（`maas.chr1sgong.io/v1alpha1`），无需直接管理底层 `Deployment`、`Service` 或 Pod 生命周期。
+1. **单一入口声明**：用户或弹性伸缩组件仅操作 `Model` 自定义资源（`serving.mini-maas.io/v1alpha1`），无需直接管理底层 `Deployment`、`Service` 或 Pod 生命周期。
 2. **双引擎同构调谐**：在同一个 `ModelReconciler` 调谐循环内屏蔽真实 GPU 推理引擎（`vllm`）与轻量 Mock 引擎（`mock`）的部署差异，使无卡开发环境与 CI 能验证完整的控制面行为。
 3. **部署与环境解耦**：通过 Kustomize `base + overlays` 分层管理通用基础设施与环境定制配置，保持零外部镜像仓库依赖即可完成本地与 CI 闭环部署。
 4. **最小权限与安全运行**：所有控制面与数据面组件统一遵循非 root、只读根文件系统及最小粒度 RBAC 权限原则。
@@ -17,7 +17,7 @@
 
 ## 2. `Model` CRD 设计
 
-`Model` CRD 定义于 `operator/api/v1alpha1/model_types.go`，作用域为 `Namespaced`，API 标识为 `maas.chr1sgong.io/v1alpha1`。
+`Model` CRD 定义于 `operator/api/v1alpha1/model_types.go`，作用域为 `Namespaced`，API 标识为 `serving.mini-maas.io/v1alpha1`。
 
 ### 2.1 接口结构与打印列
 
@@ -49,7 +49,7 @@ CRD 在 OpenAPI v3 Schema 与 Kubernetes CEL（`x-kubernetes-validations`）层�
 
 ### 2.4 CRD 生成与防漂移机制
 
-`Model` CRD 清单由 `operator/` 目录内的 `controller-gen` 生成至 `operator/config/crd/bases/maas.chr1sgong.io_models.yaml`，并通过仓库根目录的 `make sync-crd` 同步到 `deploy/base/operator/crd.yaml`。CI 的 `operator-test` 任务会在每次提交时执行同步校验与 `git diff --exit-code`，确保代码结构体定义与集群部署清单始终一致。
+`Model` CRD 清单由 `operator/` 目录内的 `controller-gen` 生成至 `operator/config/crd/bases/serving.mini-maas.io_models.yaml`，并通过仓库根目录的 `make sync-crd` 同步到 `deploy/base/operator/crd.yaml`。CI 的 `operator-test` 任务会在每次提交时执行同步校验与 `git diff --exit-code`，确保代码结构体定义与集群部署清单始终一致。
 
 ---
 
@@ -61,9 +61,9 @@ CRD 在 OpenAPI v3 Schema 与 Kubernetes CEL（`x-kubernetes-validations`）层�
 
 `ModelReconciler` 注册了以下资源监听关系：
 
-- **主资源**：`For(&maasv1alpha1.Model{})`；
+- **主资源**：`For(&servingv1alpha1.Model{})`；
 - **派生资源**：`Owns(&appsv1.Deployment{})` 与 `Owns(&corev1.Service{})`；
-- **受控实例监听**：`Watches(&corev1.Pod{}, ...)`，基于标签 `app.kubernetes.io/managed-by=maas-operator` 与 `maas.chr1sgong.io/model` 将受控 Pod 的状态跃迁直接映射回所属 `Model` CR，并结合事件 Predicate 过滤仅关注 `DeletionTimestamp`、`PodPhase`、`PodIP` 与 `PodReady` 变化。当实例进入 `Terminating` 或就绪探针转变为 `NotReady` 时，Operator 立即触发调谐并从 `Model.status.endpoints` 摘除该实例，无需等待 Deployment 聚合事件。
+- **受控实例监听**：`Watches(&corev1.Pod{}, ...)`，基于标签 `app.kubernetes.io/managed-by=maas-operator` 与 `mini-maas.io/model` 将受控 Pod 的状态跃迁直接映射回所属 `Model` CR，并结合事件 Predicate 过滤仅关注 `DeletionTimestamp`、`PodPhase`、`PodIP` 与 `PodReady` 变化。当实例进入 `Terminating` 或就绪探针转变为 `NotReady` 时，Operator 立即触发调谐并从 `Model.status.endpoints` 摘除该实例，无需等待 Deployment 聚合事件。
 
 Operator 在创建或更新子资源时调用 `controllerutil.SetControllerReference(model, child, r.Scheme)` 注入 `OwnerReference`。该设计同时实现两项能力：
 1. 子资源（如 Deployment 副本状态变更）或外部误删子资源时，自动触发对应 `Model` 的 Reconcile 进行状态自愈；
@@ -92,7 +92,7 @@ Operator 在创建或更新子资源时调用 `controllerutil.SetControllerRefer
 | 启动参数映射 | `--model`、`--served-model-name`、`--max-model-len`、`--max-num-seqs`、`--gpu-memory-utilization`、`--[no-]enable-prefix-caching` | `--served-model-name`、`--max-num-seqs`、`--drain-delay=1s`、`--shutdown-timeout=20s` |
 | 启动与就绪探针（`GET /health:8000`） | `StartupProbe`：`initialDelaySeconds: 5, periodSeconds: 2, failureThreshold: 90`（适配权重加载与 CUDA Graph 编译）；<br/>`ReadinessProbe`：`periodSeconds: 2, failureThreshold: 2`（运行期异常快速摘流） | `StartupProbe`：`initialDelaySeconds: 1, periodSeconds: 1, failureThreshold: 30`；<br/>`ReadinessProbe`：`periodSeconds: 1, failureThreshold: 2` |
 | 优雅摘流（Graceful Drain） | `PreStop: sleep 5` + `terminationGracePeriodSeconds: 60` | `PreStop: sleep 2` + `terminationGracePeriodSeconds: 30`；进程收到 `SIGTERM` 后 `/health` 立即返回 `503` 并等待在途流式响应自然完成 |
-| 通用标签与监控注解 | 标签：`app`、`managed-by: maas-operator`、`maas.chr1sgong.io/model`<br/>Pod 模板注解：`prometheus.io/scrape: "true"`、`prometheus.io/port: "8000"` | 与 `vllm` 完全一致 |
+| 通用标签与监控注解 | 标签：`app`、`managed-by: maas-operator`、`mini-maas.io/model`<br/>Pod 模板注解：`prometheus.io/scrape: "true"`、`prometheus.io/port: "8000"` | 与 `vllm` 完全一致 |
 
 > **Pod 注解位置说明**：Prometheus `kubernetes_sd_configs (role: pod)` 仅能读取 Pod 对象自身注解，无法读取外层 `Deployment` 的注解，因此抓包注解必须注入 `Deployment.Spec.Template.ObjectMeta.Annotations`。
 
@@ -101,7 +101,7 @@ Operator 在创建或更新子资源时调用 `controllerutil.SetControllerRefer
 `operator/cmd/main.go` 基于 `kubebuilder v4` 初始化 Controller Manager：
 - 开启健康探针 `:8081`（`/healthz`、`/readyz`）；
 - 默认关闭内嵌控制器指标端口（`--metrics-bind-address=0`）及准入 Webhook（当前校验由 CRD OpenAPI/CEL 完成，无需额外维护 Webhook 证书）；
-- 以单副本部署运行，代码中已内置 `--leader-elect` 与 `LeaderElectionID`（`edddd2ac.chr1sgong.io`）支持，供后续多副本 HA 启用。
+- 以单副本部署运行，代码中已内置 `--leader-elect` 与 `LeaderElectionID`（`edddd2ac.mini-maas.io`）支持，供后续多副本 HA 启用。
 
 ---
 

@@ -33,7 +33,7 @@ import (
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
-	maasv1alpha1 "github.com/chr1sgong/mini-maas/operator/api/v1alpha1"
+	servingv1alpha1 "github.com/chr1sgong/mini-maas/operator/api/v1alpha1"
 )
 
 var _ = Describe("Model Controller", func() {
@@ -52,22 +52,22 @@ var _ = Describe("Model Controller", func() {
 			Name:      resourceName,
 			Namespace: resourceNamespace,
 		}
-		model := &maasv1alpha1.Model{}
+		model := &servingv1alpha1.Model{}
 
 		BeforeEach(func() {
 			By("creating the custom resource for the Kind Model")
 			err := k8sClient.Get(ctx, typeNamespacedName, model)
 			if err != nil && errors.IsNotFound(err) {
-				resource := &maasv1alpha1.Model{
+				resource := &servingv1alpha1.Model{
 					ObjectMeta: metav1.ObjectMeta{
 						Name:      resourceName,
 						Namespace: resourceNamespace,
 					},
-					Spec: maasv1alpha1.ModelSpec{
+					Spec: servingv1alpha1.ModelSpec{
 						ArtifactURI: "hf://Qwen/Qwen2.5-0.5B-Instruct",
 						Engine:      "vllm",
 						Image:       "vllm/vllm-openai:v0.30.0",
-						EngineConfig: maasv1alpha1.EngineConfig{
+						EngineConfig: servingv1alpha1.EngineConfig{
 							MaxModelLen: 8192,
 							MaxNumSeqs:  64,
 						},
@@ -78,7 +78,7 @@ var _ = Describe("Model Controller", func() {
 		})
 
 		AfterEach(func() {
-			resource := &maasv1alpha1.Model{}
+			resource := &servingv1alpha1.Model{}
 			err := k8sClient.Get(ctx, typeNamespacedName, resource)
 			Expect(err).NotTo(HaveOccurred())
 
@@ -178,16 +178,16 @@ var _ = Describe("Model Controller", func() {
 
 		It("should build lightweight GPU-free deployment for mock engine", func() {
 			mockName := types.NamespacedName{Name: "mock-test", Namespace: resourceNamespace}
-			mockModel := &maasv1alpha1.Model{
+			mockModel := &servingv1alpha1.Model{
 				ObjectMeta: metav1.ObjectMeta{
 					Name:      mockName.Name,
 					Namespace: mockName.Namespace,
 				},
-				Spec: maasv1alpha1.ModelSpec{
+				Spec: servingv1alpha1.ModelSpec{
 					ArtifactURI: "mock://qwen2-5-7b",
 					Engine:      mockEngine,
 					Image:       testMockImage,
-					EngineConfig: maasv1alpha1.EngineConfig{
+					EngineConfig: servingv1alpha1.EngineConfig{
 						MaxModelLen: 4096,
 						MaxNumSeqs:  16,
 					},
@@ -321,16 +321,16 @@ var _ = Describe("Model Controller", func() {
 			Expect(mgr.GetCache().WaitForCacheSync(mgrCtx)).To(BeTrue())
 
 			watchModelName := types.NamespacedName{Name: "pod-watch-model", Namespace: resourceNamespace}
-			watchModel := &maasv1alpha1.Model{
+			watchModel := &servingv1alpha1.Model{
 				ObjectMeta: metav1.ObjectMeta{
 					Name:      watchModelName.Name,
 					Namespace: watchModelName.Namespace,
 				},
-				Spec: maasv1alpha1.ModelSpec{
+				Spec: servingv1alpha1.ModelSpec{
 					ArtifactURI: "mock://pod-watch-model",
 					Engine:      mockEngine,
 					Image:       testMockImage,
-					EngineConfig: maasv1alpha1.EngineConfig{
+					EngineConfig: servingv1alpha1.EngineConfig{
 						MaxModelLen: 4096,
 						MaxNumSeqs:  16,
 					},
@@ -350,7 +350,7 @@ var _ = Describe("Model Controller", func() {
 				}, dep)).To(Succeed())
 			}, 10*time.Second, 100*time.Millisecond).Should(Succeed())
 
-			const holdFinalizer = "test.maas.chr1sgong.io/hold-terminating"
+			const holdFinalizer = "test.mini-maas.io/hold-terminating"
 			podName := types.NamespacedName{Name: "pod-watch-sim-0", Namespace: resourceNamespace}
 			pod := &corev1.Pod{
 				ObjectMeta: metav1.ObjectMeta{
@@ -383,7 +383,7 @@ var _ = Describe("Model Controller", func() {
 			Expect(k8sClient.Status().Update(ctx, pod)).To(Succeed())
 
 			Eventually(func(g Gomega) {
-				got := &maasv1alpha1.Model{}
+				got := &servingv1alpha1.Model{}
 				g.Expect(k8sClient.Get(ctx, watchModelName, got)).To(Succeed())
 				g.Expect(got.Status.Endpoints).To(Equal([]string{"10.42.0.99:8000"}))
 			}, 10*time.Second, 100*time.Millisecond).Should(Succeed())
@@ -394,7 +394,7 @@ var _ = Describe("Model Controller", func() {
 			Expect(k8sClient.Status().Update(ctx, pod)).To(Succeed())
 
 			Eventually(func(g Gomega) {
-				got := &maasv1alpha1.Model{}
+				got := &servingv1alpha1.Model{}
 				g.Expect(k8sClient.Get(ctx, watchModelName, got)).To(Succeed())
 				g.Expect(got.Status.Endpoints).To(BeEmpty())
 			}, 10*time.Second, 100*time.Millisecond).Should(Succeed())
@@ -405,7 +405,7 @@ var _ = Describe("Model Controller", func() {
 			Expect(k8sClient.Status().Update(ctx, pod)).To(Succeed())
 
 			Eventually(func(g Gomega) {
-				got := &maasv1alpha1.Model{}
+				got := &servingv1alpha1.Model{}
 				g.Expect(k8sClient.Get(ctx, watchModelName, got)).To(Succeed())
 				g.Expect(got.Status.Endpoints).To(Equal([]string{"10.42.0.99:8000"}))
 			}, 10*time.Second, 100*time.Millisecond).Should(Succeed())
@@ -415,7 +415,7 @@ var _ = Describe("Model Controller", func() {
 			Expect(k8sClient.Delete(ctx, pod)).To(Succeed())
 
 			Eventually(func(g Gomega) {
-				got := &maasv1alpha1.Model{}
+				got := &servingv1alpha1.Model{}
 				g.Expect(k8sClient.Get(ctx, watchModelName, got)).To(Succeed())
 				g.Expect(got.Status.Endpoints).To(BeEmpty())
 			}, 10*time.Second, 100*time.Millisecond).Should(Succeed())

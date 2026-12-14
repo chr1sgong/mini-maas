@@ -18,7 +18,7 @@ import (
 
 // GVR 是model CRD在API层面唯一寻址方式
 var modelGVR = schema.GroupVersionResource{
-	Group:    "maas.chr1sgong.io",
+	Group:    "serving.mini-maas.io",
 	Version:  "v1alpha1",
 	Resource: "models",
 }

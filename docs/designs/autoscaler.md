@@ -84,7 +84,7 @@ Autoscaler 按固定周期（默认 `-tick=5s`，单次控制循环超时 `4s`�
 `Actuator` 使用 Kubernetes `dynamic.Interface` 对目标 `Model` CR 执行操作：
 
 - **Merge Patch 最小变更**：`PatchReplicas` 构造 `types.MergePatchType` 载荷，仅修改 `spec.serving.replicas`，避免覆盖用户或其他组件维护的字段。
-- **决策原因可审计**：每次执行副本调整时，同步写入 `metadata.annotations["maas.chr1sgong.io/autoscale-reason"]`，记录触发该次扩缩的具体数值证据（如 `waiting_avg=... >= ... for 2 consecutive samples` 或 `idle for ... >= down_window ...`），方便事后排查与实验回溯。
+- **决策原因可审计**：每次执行副本调整时，同步写入 `metadata.annotations["mini-maas.io/autoscale-reason"]`，记录触发该次扩缩的具体数值证据（如 `waiting_avg=... >= ... for 2 consecutive samples` 或 `idle for ... >= down_window ...`），方便事后排查与实验回溯。
 - **轻量重试退避**：Patch 调用失败时最多重试 `3` 次，按 `500ms * (attempt + 1)` 线性退避；若受外层 `4s` 周期超时取消则提前退出，留待下一周期重新评估。
 
 ---
