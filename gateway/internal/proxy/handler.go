@@ -2,8 +2,6 @@ package proxy
 
 import (
 	"encoding/json"
-	"fmt"
-	"log"
 	"net/http"
 	"strconv"
 	"time"
@@ -16,10 +14,8 @@ import (
 
 // Handler 是OpenAI兼容端点
 type Handler struct {
-	Table    *routetable.Table
-	Picker   Picker
-	Proxy    http.Handler // *httputil.Reverseproxy, 对Handler 而言只是个Handler
-	Strategy string       // 路由策略，例如 "round_robin" 或 "least_loaded"
+	Table *routetable.Table
+	Proxy http.Handler // *httputil.ReverseProxy，内含 metering + failover + circuit breaker
 }
 
 // 包装 ResponseWriter 会弄丢底层实现的可选接口——ReverseProxy 流式转发
@@ -64,22 +60,7 @@ func (h *Handler) ChatCompletions(w http.ResponseWriter, r *http.Request) {
 		metrics.RequestDuration.WithLabelValues(params.Model, strconv.FormatBool(params.Stream)).Observe(time.Since(start).Seconds())
 	}()
 
-	endpoints := h.Table.Endpoints(params.Model)
-	if len(endpoints) == 0 {
-		openai.WriteError(sw, http.StatusNotFound, "model_not_found", "invalid_request_error", fmt.Sprintf("The model `%s` does not exist or you do not have access to it", params.Model))
-		return
-	}
-	decision := h.Picker.Pick(params, endpoints)
-	// 确保在请求处理完成后释放决策
-	defer decision.ReleaseFn()
-
-	metrics.RouteDecisions.WithLabelValues(h.Strategy, decision.Reason, decision.Endpoint).Inc()
-
-	sw.Header().Set("X-Maas-Endpoint", decision.Endpoint)
-	sw.Header().Set("X-Maas-Route-Reason", decision.Reason)
-	log.Printf("route model=%s endpoint=%s reason=%s key=%016x", params.Model, decision.Endpoint, decision.Reason, params.AffinityKey)
-
-	h.Proxy.ServeHTTP(sw, withTarget(r, decision.Endpoint))
+	h.Proxy.ServeHTTP(sw, r)
 }
 
 // GET /v1/models

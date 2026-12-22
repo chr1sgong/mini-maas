@@ -47,6 +47,30 @@ var (
 		Help:      "Number of requests rejected due to rate limiting.",
 	}, []string{"tenant", "dimension"})
 
+	// 上游首包前重试/切换计数, reason: transport_error | status_5xx | timeout | first_byte_error
+	UpstreamRetries = promauto.NewCounterVec(prometheus.CounterOpts{
+		Namespace: namespace,
+		Subsystem: subsystem,
+		Name:      "upstream_retries_total",
+		Help:      "Number of pre-first-byte upstream failover retries performed by the gateway.",
+	}, []string{"model", "reason"})
+
+	// 端点触发被动熔断进入 open 状态的累计次数
+	CircuitBreakerTrips = promauto.NewCounterVec(prometheus.CounterOpts{
+		Namespace: namespace,
+		Subsystem: subsystem,
+		Name:      "circuit_breaker_trips_total",
+		Help:      "Number of times an upstream endpoint tripped the passive circuit breaker into open state.",
+	}, []string{"endpoint"})
+
+	// 模型所有端点均处于熔断状态导致快速拒绝(503)的计数
+	CircuitBreakerRejected = promauto.NewCounterVec(prometheus.CounterOpts{
+		Namespace: namespace,
+		Subsystem: subsystem,
+		Name:      "circuit_breaker_rejected_total",
+		Help:      "Number of requests fast-failed (503) because all endpoints for the model were circuit-open.",
+	}, []string{"model"})
+
 	ttft = promauto.NewHistogramVec(prometheus.HistogramOpts{
 		Namespace: namespace,
 		Subsystem: subsystem,
@@ -114,6 +138,43 @@ func RegisterInflight(src InflightSource) {
 		desc: prometheus.NewDesc(
 			prometheus.BuildFQName(namespace, subsystem, "inflight_requests"),
 			"In-flight requests per upstream endpoint.",
+			[]string{"endpoint"},
+			nil,
+		),
+	})
+}
+
+type CircuitBreakerSource interface {
+	Snapshot() map[string]int
+}
+
+type CircuitBreakerCollector struct {
+	src  CircuitBreakerSource
+	desc *prometheus.Desc
+}
+
+func (c *CircuitBreakerCollector) Describe(ch chan<- *prometheus.Desc) {
+	ch <- c.desc
+}
+
+func (c *CircuitBreakerCollector) Collect(ch chan<- prometheus.Metric) {
+	snapshot := c.src.Snapshot()
+	for endpoint, state := range snapshot {
+		ch <- prometheus.MustNewConstMetric(
+			c.desc,
+			prometheus.GaugeValue,
+			float64(state),
+			endpoint,
+		)
+	}
+}
+
+func RegisterCircuitBreaker(src CircuitBreakerSource) {
+	prometheus.MustRegister(&CircuitBreakerCollector{
+		src: src,
+		desc: prometheus.NewDesc(
+			prometheus.BuildFQName(namespace, subsystem, "circuit_breaker_state"),
+			"Passive circuit breaker state per upstream endpoint (0=closed, 1=half_open, 2=open).",
 			[]string{"endpoint"},
 			nil,
 		),

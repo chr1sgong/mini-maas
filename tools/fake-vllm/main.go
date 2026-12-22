@@ -6,13 +6,45 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"math/rand/v2"
 	"net/http"
 	"os/signal"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
 )
+
+const (
+	faultModeNone              = "none"
+	faultModeError             = "error"
+	faultModeAbort             = "abort"
+	faultModeAbortAfterHeaders = "abort_after_headers"
+	faultModeDelay             = "delay"
+)
+
+type faultConfig struct {
+	Mode         string  `json:"mode"`
+	StatusCode   int     `json:"status_code"`
+	DelayMs      int     `json:"delay_ms"`
+	Rate         float64 `json:"rate"`
+	AffectHealth bool    `json:"affect_health"`
+}
+
+type faultUpdateRequest struct {
+	Mode         string   `json:"mode"`
+	StatusCode   int      `json:"status_code"`
+	DelayMs      int      `json:"delay_ms"`
+	Rate         *float64 `json:"rate"`
+	AffectHealth bool     `json:"affect_health"`
+}
+
+type faultStatusResponse struct {
+	faultConfig
+	RequestsReceivedTotal int64 `json:"requests_received_total"`
+	InjectedTotal         int64 `json:"injected_total"`
+}
 
 type config struct {
 	listen          string
@@ -51,15 +83,20 @@ type usage struct {
 }
 
 type server struct {
-	cfg      config
-	slots    chan struct{}
-	draining atomic.Bool
-	running  atomic.Int64
-	waiting  atomic.Int64
-	success  atomic.Int64
-	prompt   atomic.Int64
-	gen      atomic.Int64
-	reqSeq   atomic.Uint64
+	cfg              config
+	slots            chan struct{}
+	draining         atomic.Bool
+	running          atomic.Int64
+	waiting          atomic.Int64
+	success          atomic.Int64
+	prompt           atomic.Int64
+	gen              atomic.Int64
+	reqSeq           atomic.Uint64
+	requestsReceived atomic.Int64
+	faultsInjected   atomic.Int64
+
+	faultMu sync.RWMutex
+	fault   faultConfig
 }
 
 func newServer(cfg config) *server {
@@ -69,6 +106,7 @@ func newServer(cfg config) *server {
 	return &server{
 		cfg:   cfg,
 		slots: make(chan struct{}, cfg.maxNumSeqs),
+		fault: faultConfig{Mode: faultModeNone},
 	}
 }
 
@@ -78,7 +116,118 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("GET /metrics", s.handleMetrics)
 	mux.HandleFunc("GET /v1/models", s.handleModels)
 	mux.HandleFunc("POST /v1/chat/completions", s.handleChatCompletions)
+	mux.HandleFunc("GET /_mock/fault", s.handleGetFault)
+	mux.HandleFunc("POST /_mock/fault", s.handleSetFault)
+	mux.HandleFunc("DELETE /_mock/fault", s.handleResetFault)
 	return mux
+}
+
+func (s *server) getFault() faultConfig {
+	s.faultMu.RLock()
+	f := s.fault
+	s.faultMu.RUnlock()
+	return f
+}
+
+func (s *server) setFault(f faultConfig) {
+	s.faultMu.Lock()
+	s.fault = f
+	s.faultMu.Unlock()
+}
+
+func (s *server) writeFaultStatus(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(faultStatusResponse{
+		faultConfig:           s.getFault(),
+		RequestsReceivedTotal: s.requestsReceived.Load(),
+		InjectedTotal:         s.faultsInjected.Load(),
+	})
+}
+
+func (s *server) handleGetFault(w http.ResponseWriter, _ *http.Request) {
+	s.writeFaultStatus(w)
+}
+
+func (s *server) handleResetFault(w http.ResponseWriter, _ *http.Request) {
+	s.setFault(faultConfig{Mode: faultModeNone})
+	log.Printf("fake-vllm fault cleared")
+	s.writeFaultStatus(w)
+}
+
+func (s *server) handleSetFault(w http.ResponseWriter, r *http.Request) {
+	var req faultUpdateRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, `{"error":"invalid fault json"}`, http.StatusBadRequest)
+		return
+	}
+	mode := strings.TrimSpace(req.Mode)
+	if mode == "" {
+		mode = faultModeNone
+	}
+	switch mode {
+	case faultModeNone, faultModeError, faultModeAbort, faultModeAbortAfterHeaders, faultModeDelay:
+	default:
+		http.Error(w, fmt.Sprintf(`{"error":"unsupported fault mode %q"}`, mode), http.StatusBadRequest)
+		return
+	}
+	if req.DelayMs < 0 {
+		http.Error(w, `{"error":"delay_ms must be >= 0"}`, http.StatusBadRequest)
+		return
+	}
+	statusCode := req.StatusCode
+	if mode == faultModeError {
+		if statusCode == 0 {
+			statusCode = http.StatusServiceUnavailable
+		}
+		if statusCode < 400 || statusCode > 599 {
+			http.Error(w, `{"error":"status_code must be between 400 and 599"}`, http.StatusBadRequest)
+			return
+		}
+	}
+	rate := 1.0
+	if mode == faultModeNone {
+		rate = 0
+	}
+	if req.Rate != nil {
+		if *req.Rate < 0 || *req.Rate > 1 {
+			http.Error(w, `{"error":"rate must be between 0 and 1"}`, http.StatusBadRequest)
+			return
+		}
+		rate = *req.Rate
+	}
+
+	next := faultConfig{
+		Mode:         mode,
+		StatusCode:   statusCode,
+		DelayMs:      req.DelayMs,
+		Rate:         rate,
+		AffectHealth: req.AffectHealth,
+	}
+	s.setFault(next)
+	log.Printf("fake-vllm fault updated mode=%s status=%d delay_ms=%d rate=%.2f affect_health=%v",
+		next.Mode, next.StatusCode, next.DelayMs, next.Rate, next.AffectHealth)
+	s.writeFaultStatus(w)
+}
+
+func (s *server) shouldTriggerFault(f faultConfig) bool {
+	if f.Mode == faultModeNone || f.Rate <= 0 {
+		return false
+	}
+	if f.Rate >= 1.0 {
+		return true
+	}
+	return rand.Float64() < f.Rate
+}
+
+func abortConnection(w http.ResponseWriter) {
+	if hj, ok := w.(http.Hijacker); ok {
+		if conn, _, err := hj.Hijack(); err == nil {
+			_ = conn.Close()
+			return
+		}
+	}
+	// 非真实网络 ResponseWriter（如 httptest.ResponseRecorder）降级为 500
+	http.Error(w, `{"error":"hijack unsupported"}`, http.StatusInternalServerError)
 }
 
 func (s *server) startDraining() {
@@ -93,6 +242,11 @@ func (s *server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 	if s.isDraining() {
 		w.WriteHeader(http.StatusServiceUnavailable)
 		_, _ = w.Write([]byte("draining\n"))
+		return
+	}
+	if f := s.getFault(); f.Mode != faultModeNone && f.AffectHealth {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte("fault-injected\n"))
 		return
 	}
 	w.WriteHeader(http.StatusOK)
@@ -138,6 +292,41 @@ func (s *server) handleMetrics(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
+	s.requestsReceived.Add(1)
+
+	if f := s.getFault(); s.shouldTriggerFault(f) {
+		if f.DelayMs > 0 {
+			if !sleepCtx(r.Context(), time.Duration(f.DelayMs)*time.Millisecond) {
+				s.faultsInjected.Add(1)
+				return
+			}
+		}
+		switch f.Mode {
+		case faultModeDelay:
+			s.faultsInjected.Add(1)
+		case faultModeError:
+			s.faultsInjected.Add(1)
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(f.StatusCode)
+			_, _ = fmt.Fprintf(w, `{"error":{"message":"injected fault (status %d)","type":"server_error","code":"injected_fault"}}`, f.StatusCode)
+			return
+		case faultModeAbort:
+			s.faultsInjected.Add(1)
+			abortConnection(w)
+			return
+		case faultModeAbortAfterHeaders:
+			s.faultsInjected.Add(1)
+			w.Header().Set("Content-Type", "text/event-stream")
+			w.Header().Set("Cache-Control", "no-cache")
+			w.WriteHeader(http.StatusOK)
+			if fl, ok := w.(http.Flusher); ok {
+				fl.Flush()
+			}
+			abortConnection(w)
+			return
+		}
+	}
+
 	var req chatRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, `{"error":{"message":"invalid json","type":"invalid_request_error"}}`, http.StatusBadRequest)

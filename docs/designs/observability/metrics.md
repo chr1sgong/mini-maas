@@ -37,6 +37,10 @@
 | `maas_gateway_route_decisions_total` | `counter` | `strategy`, `reason`, `endpoint` | 路由决策分布计数（`reason` 如 `round-robin` / `least-inflight` / `affinity` / `affinity-fallback`） |
 | `maas_gateway_inflight_requests` | `gauge` | `endpoint` | 各上游端点当前在途请求数（路由替换时通过 `Prune` 回收已下线端点避免基数泄漏） |
 | `maas_gateway_ratelimit_rejected_total` | `counter` | `tenant`, `dimension` | `429` 限流拒绝计数，`dimension` 为 `qps` 或 `tpm` |
+| `maas_gateway_upstream_retries_total` | `counter` | `model`, `reason` | 首包返回前的上游重试与实例切换计数，`reason` 为 `transport_error` / `status_5xx` / `timeout` / `first_byte_error` |
+| `maas_gateway_circuit_breaker_trips_total` | `counter` | `endpoint` | 各上游端点触发被动熔断进入 `open` 状态的累计次数 |
+| `maas_gateway_circuit_breaker_rejected_total` | `counter` | `model` | 模型全部端点均处于熔断状态时被快速拒绝（`503`）的请求数 |
+| `maas_gateway_circuit_breaker_state` | `gauge` | `endpoint` | 各上游端点当前被动熔断状态（`0=closed`、`1=half_open`、`2=open`；路由替换时通过 `Prune` 回收已下线端点） |
 
 ---
 

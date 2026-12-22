@@ -13,6 +13,7 @@ LOCAL_PORT="${LOCAL_PORT:-18080}"
 PYTHON_BIN="${PYTHON_BIN:-${REPO_ROOT}/.venv/bin/python}"
 SKIP_PREFIX_AFFINITY="${SKIP_PREFIX_AFFINITY:-0}"
 SKIP_GRACEFUL_DRAIN="${SKIP_GRACEFUL_DRAIN:-0}"
+SKIP_FAILOVER="${SKIP_FAILOVER:-0}"
 
 PF_PID=""
 RESTORE_NEEDED=0
@@ -110,6 +111,22 @@ kubectl -n "${NAMESPACE}" create configmap gateway-config \
       "affinity_bytes": 256,
       "max_affinity_inflight": 8
     },
+    "resilience": {
+      "retry": {
+        "enabled": true,
+        "max_retries": 2,
+        "backoff_ms": 0,
+        "first_byte_timeout_ms": 2000,
+        "retry_status_codes": [500, 502, 503, 504]
+      },
+      "circuit_breaker": {
+        "enabled": true,
+        "consecutive_failures": 3,
+        "open_timeout_ms": 5000,
+        "half_open_max_probes": 1,
+        "half_open_successes": 1
+      }
+    },
     "keys": [
       {
         "key": "sk-tenant-a-EXAMPLE",
@@ -148,6 +165,16 @@ if [ "${SKIP_GRACEFUL_DRAIN}" != "1" ]; then
   NAMESPACE="${NAMESPACE}" \
   MODEL="qwen2-5-7b" \
   "${PYTHON_BIN}" "${REPO_ROOT}/scripts/verify_graceful_drain.py"
+fi
+
+if [ "${SKIP_FAILOVER}" != "1" ]; then
+  echo "==> 6. 运行上游容错、首包前重试与被动熔断 E2E 验收"
+  BASE_URL="http://127.0.0.1:${LOCAL_PORT}" \
+  NAMESPACE="${NAMESPACE}" \
+  MODEL="qwen2-5-7b" \
+  OPEN_TIMEOUT_SEC="5.0" \
+  FIRST_BYTE_TIMEOUT_SEC="2.0" \
+  "${PYTHON_BIN}" "${REPO_ROOT}/scripts/verify_failover.py"
 fi
 
 echo "==> ALL E2E TESTS PASSED"
