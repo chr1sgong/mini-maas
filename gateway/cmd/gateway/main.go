@@ -35,11 +35,14 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	// 记录在途请求
+	// 记录在途请求与被动熔断器状态
 	tracker := proxy.NewInflightTracker()
 	metrics.RegisterInflight(tracker)
 
-	// 路由表: 通过informer watch model CR实现，替换时同步回收已下线 endpoint 计数器
+	breaker := proxy.NewCircuitBreaker(cfg.circuitBreakerConfig())
+	metrics.RegisterCircuitBreaker(breaker)
+
+	// 路由表: 通过informer watch model CR实现，替换时同步回收已下线 endpoint 计数器与熔断状态
 	table := routetable.NewTable()
 	table.SetOnReplace(func(snapshot map[string][]string) {
 		active := make(map[string]struct{})
@@ -49,6 +52,7 @@ func main() {
 			}
 		}
 		tracker.Prune(active)
+		breaker.Prune(active)
 	})
 	dynamicClient, err := routetable.NewDynamicClient(*kubeconfig)
 	if err != nil {
@@ -75,18 +79,26 @@ func main() {
 	store := auth.NewStaticKeyStore(identities)
 	registry := ratelimit.NewRegistry(identities)
 
-	transport := metering.WrapTransport(proxy.NewTransport(), cfg.Metering)
 	// 路由选择器
 	picker, err := proxy.NewPicker(cfg.Routing.Strategy, tracker, cfg.Routing.MaxAffinityInflight)
 	if err != nil {
 		log.Fatalf("failed to create picker: %v", err)
 	}
 
-	handler := &proxy.Handler{
+	// 分层：ReverseProxy -> metering.WrapTransport -> FailoverTransport -> http.Transport
+	failoverTransport := &proxy.FailoverTransport{
+		Base:     proxy.NewTransport(),
 		Table:    table,
 		Picker:   picker,
-		Proxy:    proxy.NewReverseProxy(transport),
+		Breaker:  breaker,
 		Strategy: cfg.Routing.Strategy,
+		Policy:   cfg.retryPolicy(),
+	}
+	transport := metering.WrapTransport(failoverTransport, cfg.Metering)
+
+	handler := &proxy.Handler{
+		Table: table,
+		Proxy: proxy.NewReverseProxy(transport),
 	}
 
 	mux := http.NewServeMux()
@@ -117,9 +129,17 @@ func main() {
 		_ = srv.Shutdown(shutdownCtx)
 	}()
 
-	log.Printf("gateway listening on %s", cfg.Listen)
+	log.Printf("gateway listening on %s strategy=%s retry=%v(max=%d,first_byte_timeout=%dms) circuit_breaker=%v(failures=%d,open_timeout=%dms)",
+		cfg.Listen,
+		cfg.Routing.Strategy,
+		cfg.Resilience.Retry.Enabled,
+		cfg.Resilience.Retry.MaxRetries,
+		cfg.Resilience.Retry.FirstByteTimeoutMs,
+		cfg.Resilience.CircuitBreaker.Enabled,
+		cfg.Resilience.CircuitBreaker.ConsecutiveFailures,
+		cfg.Resilience.CircuitBreaker.OpenTimeoutMs,
+	)
 	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		log.Fatalf("gateway failed to listen: %v", err)
 	}
-
 }

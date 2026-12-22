@@ -80,9 +80,12 @@ func ParamsMiddleware(injectUsage bool, affinityBytes int) func(http.Handler) ht
 					return
 				}
 			}
-			// !!! 还原body
+			// !!! 还原body，并设置 GetBody 以支持上游故障切换时零拷贝重放请求体
 			r.Body = io.NopCloser(bytes.NewReader(body))
 			r.ContentLength = int64(len(body))
+			r.GetBody = func() (io.ReadCloser, error) {
+				return io.NopCloser(bytes.NewReader(body)), nil
+			}
 			ctx := WithParams(r.Context(), params)
 			r = r.WithContext(ctx)
 			next.ServeHTTP(w, r)
