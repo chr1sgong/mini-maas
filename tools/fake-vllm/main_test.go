@@ -250,3 +250,120 @@ func TestGracefulShutdownDrainsInFlightStream(t *testing.T) {
 		t.Fatalf("srv.Serve returned unexpected error: %v", err)
 	}
 }
+
+func TestFaultInjectionErrorDelayAndHealth(t *testing.T) {
+	s := newServer(config{servedModelName: "qwen2-5-7b", maxNumSeqs: 4})
+	h := s.routes()
+
+	// Configure 503 grey failure (affect_health=false keeps /health returning 200).
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/_mock/fault",
+		strings.NewReader(`{"mode":"error","status_code":503,"affect_health":false}`)))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST /_mock/fault status = %d, want 200 (body=%s)", rec.Code, rec.Body.String())
+	}
+
+	healthRec := httptest.NewRecorder()
+	h.ServeHTTP(healthRec, httptest.NewRequest(http.MethodGet, "/health", nil))
+	if healthRec.Code != http.StatusOK {
+		t.Fatalf("/health with affect_health=false status = %d, want 200", healthRec.Code)
+	}
+
+	chatBody := `{"model":"qwen2-5-7b","messages":[{"role":"user","content":"hi"}],"max_tokens":4}`
+	chatRec := httptest.NewRecorder()
+	h.ServeHTTP(chatRec, httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(chatBody)))
+	if chatRec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("chat under error fault status = %d, want 503", chatRec.Code)
+	}
+
+	// Check counters via GET /_mock/fault.
+	getRec := httptest.NewRecorder()
+	h.ServeHTTP(getRec, httptest.NewRequest(http.MethodGet, "/_mock/fault", nil))
+	var st faultStatusResponse
+	if err := json.Unmarshal(getRec.Body.Bytes(), &st); err != nil {
+		t.Fatalf("decode fault status: %v", err)
+	}
+	if st.Mode != faultModeError || st.RequestsReceivedTotal != 1 || st.InjectedTotal != 1 {
+		t.Fatalf("unexpected fault status: %+v", st)
+	}
+
+	// affect_health=true makes /health return 503.
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/_mock/fault",
+		strings.NewReader(`{"mode":"delay","delay_ms":30,"affect_health":true}`)))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST delay fault status = %d, want 200", rec.Code)
+	}
+	healthRec = httptest.NewRecorder()
+	h.ServeHTTP(healthRec, httptest.NewRequest(http.MethodGet, "/health", nil))
+	if healthRec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("/health with affect_health=true status = %d, want 503", healthRec.Code)
+	}
+
+	start := time.Now()
+	chatRec = httptest.NewRecorder()
+	h.ServeHTTP(chatRec, httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(chatBody)))
+	if chatRec.Code != http.StatusOK || time.Since(start) < 25*time.Millisecond {
+		t.Fatalf("delay fault unexpected: code=%d elapsed=%s", chatRec.Code, time.Since(start))
+	}
+
+	// DELETE /_mock/fault clears fault and restores /health.
+	delRec := httptest.NewRecorder()
+	h.ServeHTTP(delRec, httptest.NewRequest(http.MethodDelete, "/_mock/fault", nil))
+	if delRec.Code != http.StatusOK {
+		t.Fatalf("DELETE /_mock/fault status = %d, want 200", delRec.Code)
+	}
+	healthRec = httptest.NewRecorder()
+	h.ServeHTTP(healthRec, httptest.NewRequest(http.MethodGet, "/health", nil))
+	if healthRec.Code != http.StatusOK {
+		t.Fatalf("/health after reset status = %d, want 200", healthRec.Code)
+	}
+
+	// Invalid mode rejected with 400.
+	badRec := httptest.NewRecorder()
+	h.ServeHTTP(badRec, httptest.NewRequest(http.MethodPost, "/_mock/fault", strings.NewReader(`{"mode":"bogus"}`)))
+	if badRec.Code != http.StatusBadRequest {
+		t.Fatalf("invalid fault mode status = %d, want 400", badRec.Code)
+	}
+}
+
+func TestFaultInjectionAbortAndAbortAfterHeadersOverTCP(t *testing.T) {
+	s := newServer(config{servedModelName: "qwen2-5-7b", maxNumSeqs: 4})
+	srv := httptest.NewServer(s.routes())
+	defer srv.Close()
+
+	client := srv.Client()
+	chatBody := `{"model":"qwen2-5-7b","messages":[{"role":"user","content":"hi"}],"stream":true}`
+
+	// 1. abort: closes TCP connection before response headers.
+	resp, err := client.Post(srv.URL+"/_mock/fault", "application/json", strings.NewReader(`{"mode":"abort"}`))
+	if err != nil {
+		t.Fatalf("set abort fault: %v", err)
+	}
+	_ = resp.Body.Close()
+
+	if _, err := client.Post(srv.URL+"/v1/chat/completions", "application/json", strings.NewReader(chatBody)); err == nil {
+		t.Fatal("expected transport error on mode=abort, got nil")
+	}
+
+	// 2. abort_after_headers: sends 200 OK headers then drops TCP before first byte.
+	resp, err = client.Post(srv.URL+"/_mock/fault", "application/json", strings.NewReader(`{"mode":"abort_after_headers"}`))
+	if err != nil {
+		t.Fatalf("set abort_after_headers fault: %v", err)
+	}
+	_ = resp.Body.Close()
+
+	chatResp, err := client.Post(srv.URL+"/v1/chat/completions", "application/json", strings.NewReader(chatBody))
+	if err != nil {
+		t.Fatalf("expected 200 headers before abort_after_headers drop, got err=%v", err)
+	}
+	defer func() { _ = chatResp.Body.Close() }()
+	if chatResp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", chatResp.StatusCode)
+	}
+	buf := make([]byte, 256)
+	n, readErr := chatResp.Body.Read(buf)
+	if n != 0 || readErr == nil {
+		t.Fatalf("expected 0 bytes + read error on abort_after_headers, got n=%d err=%v", n, readErr)
+	}
+}

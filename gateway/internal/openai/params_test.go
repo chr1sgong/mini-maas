@@ -27,6 +27,23 @@ func TestParamsMiddlewareInjectsUsageAndRestoresBody(t *testing.T) {
 		if err := json.Unmarshal(raw, &gotBody); err != nil {
 			t.Fatalf("unmarshal body: %v", err)
 		}
+		if r.GetBody == nil {
+			t.Fatal("expected GetBody to be set for retry body replay")
+		}
+		for i := range 2 {
+			replay, err := r.GetBody()
+			if err != nil {
+				t.Fatalf("GetBody[%d]: %v", i, err)
+			}
+			replayedRaw, err := io.ReadAll(replay)
+			_ = replay.Close()
+			if err != nil {
+				t.Fatalf("read GetBody[%d]: %v", i, err)
+			}
+			if !bytes.Equal(replayedRaw, raw) {
+				t.Fatalf("GetBody[%d] mismatch: got %q, want %q", i, replayedRaw, raw)
+			}
+		}
 		w.WriteHeader(http.StatusOK)
 	}))
 

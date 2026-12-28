@@ -32,6 +32,9 @@ Gateway 对外监听 `:8080` 提供 OpenAI 兼容 HTTP API，对内直接代理�
 - **`metering`**：是否开启实际用量结算（开启时为流式请求自动注入 `include_usage` 并执行多退少补；关闭时仅做入站预扣与延迟指标采集）。
 - **`defaults.max_completion_tokens`**：请求未指定输出上限时的 TPM 估算默认值（默认 `1024`）。
 - **`routing`**：`strategy`（`round_robin` / `least_inflight` / `prefix_affinity`）、`affinity_bytes`（前缀哈希字节预算，默认 `256`）、`max_affinity_inflight`（单实例亲和并发上限，默认 `8`）。
+- **`resilience`**：上游容错与被动熔断策略（缺省自动启用安全默认值）：
+  - `retry`：`enabled`（默认 `true`）、`max_retries`（默认 `2`）、`backoff_ms`（默认 `0`）、`first_byte_timeout_ms`（默认 `0` 关闭，保护真实 GPU 高并发排队场景，可按需开启）、`retry_status_codes`（默认 `[500, 502, 503, 504]`）；
+  - `circuit_breaker`：`enabled`（默认 `true`）、`consecutive_failures`（默认 `3`）、`open_timeout_ms`（默认 `10000`）、`half_open_max_probes`（默认 `1`）、`half_open_successes`（默认 `1`）。
 - **`keys`**：静态租户凭证与配额列表（`key`、`tenant`、`models`、`quota.{qps, qps_burst, tpm}`）。
 
 ---
@@ -50,7 +53,7 @@ Gateway 对外监听 `:8080` 提供 OpenAI 兼容 HTTP API，对内直接代理�
 ### 3.2 Copy-On-Write 原子路由表与计数器回收
 
 - **读写分离无锁化**：`routetable.Table` 内部使用 `atomic.Pointer[map[string][]string]` 持有路由快照。每次 CR 状态变更时，`InformerSource` 构造全新不可变 `map` 并调用 `Replace(snapshot)` 原子替换指针；数据面 `Endpoints(model)` 与 `Models()` 直接读取原子指针，完全无锁。
-- **下线端点计数器回收**：`Table.SetOnReplace` 回调在路由替换时触发 `InflightTracker.Prune(active)`，将不再活跃且当前在途请求数为 `0` 的端点从 `sync.Map` 计数器及 Prometheus 暴露快照中删除，避免扩缩容反复创建新 Pod IP 导致 `maas_gateway_inflight_requests{endpoint=...}` 指标基数持续泄漏。
+- **下线端点状态与计数器回收**：`Table.SetOnReplace` 回调在路由替换时同步触发 `InflightTracker.Prune(active)` 与 `CircuitBreaker.Prune(active)`，将不再活跃且无在途请求/探测的端点从内存与 Prometheus 暴露快照中删除，避免扩缩容反复创建新 Pod IP 导致 `maas_gateway_inflight_requests` 与 `maas_gateway_circuit_breaker_state` 指标基数持续泄漏。
 
 ---
 
@@ -66,7 +69,7 @@ Gateway 对外监听 `:8080` 提供 OpenAI 兼容 HTTP API，对内直接代理�
 2. **`ParamsMiddleware`**：
    - 仅处理 `POST /v1/chat/completions`；通过 `http.MaxBytesReader` 限制单次请求体最大为 `10 MiB`（超限返回 `413 request_too_large`）。
    - 单次 JSON 解析提取 `model`、`stream`、`max_completion_tokens`（fallback `max_tokens`），并基于 `messages` 计算 `AffinityKey`。
-   - 当 `metering=true` 且 `stream=true` 时，自动注入 `stream_options.include_usage = true`，随后重写 `r.Body` 与 `r.ContentLength` 透传给后续链路，避免重复解析请求体。
+   - 当 `metering=true` 且 `stream=true` 时，自动注入 `stream_options.include_usage = true`，随后重写 `r.Body`、`r.ContentLength` 并设置 `r.GetBody` 透传给后续链路，既避免重复解析请求体，又支持上游故障切换时零拷贝重放请求体。
 3. **`Auth`**：
    - 拦截所有 `/v1/` 前缀请求，校验 `Authorization: Bearer <api-key>`，未提供或未命中 `KeyStore` 返回 `401 invalid_api_key`。
    - 结合前一步解析出的 `InferenceParams`，校验租户是否被授权访问目标 `model`（`AllowsModel`），未授权返回 `403 model_not_allowed`。（这也是 `ParamsMiddleware` 排在 `Auth` 之前的核心原因。）
@@ -92,9 +95,13 @@ TPM 维度采用**预扣 + 旁路结算**两阶段流程：
 
 ---
 
-## 5. 实例调度策略（`proxy.Picker`）
+## 5. 实例调度策略与上游容错机制
 
-`Handler.ChatCompletions` 从路由表获取模型端点列表（为空时返回 `404 model_not_found`），调用 `Picker.Pick(params, endpoints)` 完成选点，并在响应头写入 `X-Maas-Endpoint` 与 `X-Maas-Route-Reason`（同时上报 `maas_gateway_route_decisions_total{strategy, reason, endpoint}`）。
+网关传输层采用 **`httputil.ReverseProxy` → `metering.WrapTransport` → `proxy.FailoverTransport` → `http.Transport`** 分层结构：路由选点、首包前故障切换重试与被动熔断位于 `metering` 内层，确保重试失败不会提前触发 `sync.Once` TPM 退款，且最终仅对实际返回给客户端的响应执行一次 `teeBody` 延迟/用量采集或失败全额退款。
+
+### 5.1 实例调度策略（`proxy.Picker`）
+
+每次上游尝试前，`FailoverTransport` 从路由表获取模型端点列表（为空时返回 `404 model_not_found` 并退还 TPM），过滤掉本次已尝试端点与熔断隔离端点后，调用 `Picker.Pick(params, candidates)` 完成选点，并在最终响应头写入 `X-Maas-Endpoint`、`X-Maas-Route-Reason` 与 `X-Maas-Attempts`（同时上报 `maas_gateway_route_decisions_total{strategy, reason, endpoint}`）。
 
 | 策略名称 | 核心机制 | 暴露 Reason 值 | 适用场景与并发控制 |
 |---|---|---|---|
@@ -111,6 +118,19 @@ TPM 维度采用**预扣 + 旁路结算**两阶段流程：
    - **未过载**：调用 `Acquire(preferred)` 锁定首选实例（reason 为 `affinity`），最大化命中该实例上的 vLLM Prefix Cache；
    - **已过载**：改由 `AcquireLeast(endpoints)` 将溢出流量分散到低负载实例（reason 为 `affinity-fallback`），避免热点前缀打满单卡队列。
 
+### 5.2 首包前重试与实例切换（`proxy.FailoverTransport`）
+
+- **重试边界**：仅在向客户端写出任何响应字节之前执行故障切换；每次重试仅选择未尝试过的健康候选实例，避免单次请求内重复冲击同一异常副本。
+- **可重试故障**：建连/传输错误（`transport_error`）、可选首包超时（`timeout`，由 `first_byte_timeout_ms` 控制，首块数据到达即原子解除定时器，不误杀长耗时 SSE 流）、命中 `retry_status_codes` 的上游 `5xx`（`status_5xx`），以及上游返回 `2xx` 响应头但在首个数据块到达前断连/空包（`first_byte_error`）。
+- **零延迟首块预读**：对 `2xx` 响应先预读首个数据块（最多 `4 KiB`），成功后再经 `trackedBody` 无损拼回响应流头部透传给客户端，不增加 TTFT；若首包已发出后在流式传输中途断连，不再重试但记录被动熔断故障。
+- **不重试与中性保护**：上游 `4xx`（客户端参数/输入错误）与客户端主动取消（`context.Canceled`）均不重试、不计入熔断失败。
+
+### 5.3 实例级被动熔断与自动恢复（`proxy.CircuitBreaker`）
+
+- **三态状态机**：按端点维护 `Closed (0)` / `HalfOpen (1)` / `Open (2)` 状态。连续故障达到 `consecutive_failures` 时熔断进入 `Open`；经过 `open_timeout_ms` 冷却期后放行最多 `half_open_max_probes` 条探测流量进入 `HalfOpen`；探测累计成功达到 `half_open_successes` 自动恢复 `Closed`，探测失败则立即重开 `Open`（且承载探测的用户请求仍会无缝 Failover 到其他健康副本）。
+- **两阶段无泄漏探测**：候选过滤阶段通过只读 `CanTry` 判定可用性，仅在 `Picker.Pick` 选中端点后再调用 `Acquire` 原子抢占 `BreakerLease`；`Finish` 由 `sync.Once` 幂等保护，确保并发竞争、客户端取消或 `4xx` 场景下不会泄漏半开探测名额。
+- **全熔断快速失败（Fail-Fast）**：当模型所有端点均处于 `Open`（或半开探测名额已满）时，网关直接返回 `503 service_unavailable`（响应头 `X-Maas-Route-Reason: circuit-open`）并全额退还 TPM，避免向故障后端制造重试风暴。
+
 ---
 
 ## 6. 流式传输与可观测性设计
@@ -119,13 +139,14 @@ TPM 维度采用**预扣 + 旁路结算**两阶段流程：
 
 - **`ResponseWriter` 接口保留**：`Handler` 中的 `statusWriter` 显式委托实现 `http.Flusher` 与 `Unwrap() http.ResponseWriter`，确保 `httputil.ReverseProxy` 维持默认零延迟刷新行为（`FlushInterval=0` 下对 SSE 流即时 Flush）。
 - **连接池放大**：`proxy.NewTransport()` 将 `MaxIdleConns` 与 `MaxIdleConnsPerHost` 统一设置为 `256`（规避 Go 标准库 `http.DefaultTransport` 默认每主机仅 `2` 条空闲连接导致高并发下频繁 TCP 建连与 P99 飙升的问题）。
-- **排队超时保护与断连传播**：刻意不设置 `Transport.ResponseHeaderTimeout`，防止高并发下请求在 vLLM 队列等待首包期间被网关提前掐断；客户端主动断连则通过 `http.Request.Context()` 自动传播至上游取消推理计算，并由 `ErrorHandler` 区分 `context.Canceled` 与真实上游异常（后者返回 `502 upstream_error`）。
+- **排队超时保护与断连传播**：刻意不设置 `Transport.ResponseHeaderTimeout`（改由可配置的 `first_byte_timeout_ms` 按需保护首包阶段且在首块到达后解除），防止高并发下请求在 vLLM 队列等待首包期间被网关提前掐断；客户端主动断连则通过 `http.Request.Context()` 自动传播至上游取消推理计算，并由 `ErrorHandler` 精确区分客户端取消、无端点（`404 model_not_found`）、全熔断（`503 service_unavailable`）与真实上游异常（`502 upstream_error`）。
 
 ### 6.2 网关视角指标输出
 
 网关在 `/metrics` 暴露以下指标（详细口径对账见 [指标说明](observability/metrics.md)）：
 - 流量与状态：`maas_gateway_requests_total{model, tenant, code}`、`maas_gateway_request_duration_seconds{model, stream}`、`maas_gateway_ratelimit_rejected_total{tenant, dimension}`；
 - 调度与并发：`maas_gateway_route_decisions_total{strategy, reason, endpoint}`、`maas_gateway_inflight_requests{endpoint}`（通过自定义 `InflightCollector` 实时拉取活跃快照）；
+- 容错与熔断：`maas_gateway_upstream_retries_total{model, reason}`、`maas_gateway_circuit_breaker_trips_total{endpoint}`、`maas_gateway_circuit_breaker_rejected_total{model}`、`maas_gateway_circuit_breaker_state{endpoint}`（通过自定义 `CircuitBreakerCollector` 实时拉取活跃快照）；
 - 流式延迟（由 `metering` 旁路在首个 chunk 与后续 chunk 到达时记录）：`maas_gateway_ttft_seconds{model}`、`maas_gateway_tpot_seconds{model}`。
 
 ---
@@ -134,8 +155,7 @@ TPM 维度采用**预扣 + 旁路结算**两阶段流程：
 
 结合平台 [演进路线图](../ROADMAP.md)，网关当前存在以下明确的演进边界：
 
-1. **上游容错、重试与熔断（Stage 2）**：目前建连失败或上游返回 `5xx` 时直接向上返回 `502` 或错误响应，尚未支持首包返回前的自动切换实例重试（Failover）与异常实例被动熔断隔离。
-2. **无损扩缩容协同（Stage 2）**：当前依赖 Control Plane 更新 `Model.status.endpoints` 后被动移除下线实例，尚缺少 Pod 摘流期间的主动排空与探测协同。
-3. **推理感知打分路由（Stage 2）**：当前 `least_inflight` 与 `prefix_affinity` 仅依据网关本地在途请求数判断负载，尚未拉取上游引擎的 KV Cache 使用率与排队深度参与多维打分。
-4. **Scale-to-Zero 唤醒（Stage 3）**：当前模型端点为空时直接返回 `404 model_not_found`，后续需协同缩零体系在 `0` 副本流量到达时触发扩容并暂挂等待首实例就绪。
-5. **多副本无状态扩展与动态租户（Stage 4）**：当前静态 `KeyStore` 与内存级令牌桶均绑定于单实例，横向扩展多副本 Gateway 需引入共享存储（如 Redis）与动态租户管理接口；同时当前 `RoundRobinPicker` 存在全局互斥锁，高并发下可进一步无锁化。
+1. **推理感知打分路由（Stage 2）**：当前 `least_inflight` 与 `prefix_affinity` 仅依据网关本地在途请求数判断负载，尚未拉取上游引擎的 KV Cache 使用率与排队深度参与多维打分。
+2. **路由观测看板补齐（Stage 2）**：网关已暴露重试与熔断核心 Prometheus 指标，后续将在 Grafana 面板中补齐重试、熔断与打分路由的可视化视图。
+3. **Scale-to-Zero 唤醒（Stage 3）**：当前模型端点为空时直接返回 `404 model_not_found`，后续需协同缩零体系在 `0` 副本流量到达时触发扩容并暂挂等待首实例就绪。
+4. **多副本无状态扩展与动态租户（Stage 4）**：当前静态 `KeyStore` 与内存级令牌桶均绑定于单实例，横向扩展多副本 Gateway 需引入共享存储（如 Redis）与动态租户管理接口；同时当前 `RoundRobinPicker` 存在全局互斥锁，高并发下可进一步无锁化。
